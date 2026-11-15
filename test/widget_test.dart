@@ -1953,6 +1953,55 @@ void main() {
     expect(find.text('Find a property'), findsOneWidget);
   });
 
+  testWidgets('tenant login can leave sign-in and browse property listings', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.tap(find.text("I'm a tenant"));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Browse property listings'));
+    await tester.tap(find.text('Browse property listings'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Search homes'), findsOneWidget);
+    expect(find.text('Welcome to Tante'), findsNothing);
+  });
+
+  testWidgets('login home button returns to the landing page', (tester) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.tap(find.text("I'm a tenant"));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Home'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Find a property'), findsOneWidget);
+    expect(find.text('Welcome to Tante'), findsNothing);
+  });
+
+  testWidgets('property listings provide home and tenant login actions', (
+    tester,
+  ) async {
+    await tester.pumpWidget(MyApp(api: _FakeTanteApi()));
+    await tester.tap(find.text('Find a property'));
+    await tester.pumpAndSettle();
+    expect(find.text('Search homes'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Login'));
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome to Tante'), findsOneWidget);
+    expect(find.text('Log in as Tenant'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Search homes'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Home'));
+    await tester.pumpAndSettle();
+    expect(find.text('Find a property'), findsOneWidget);
+    expect(find.text('Welcome to Tante'), findsNothing);
+  });
+
   testWidgets('tenant home finishes loading the backend tenant profile', (
     tester,
   ) async {

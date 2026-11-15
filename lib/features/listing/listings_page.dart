@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+import '../../login.dart';
 import '../../services/tante_api.dart';
 import '../../tante_colors.dart';
 
@@ -115,6 +117,26 @@ class _ListingsPageState extends State<ListingsPage> {
           'tante.',
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Home',
+            onPressed: () => Navigator.pushNamedAndRemoveUntil<void>(
+              context,
+              '/',
+              (route) => false,
+            ),
+            icon: const Icon(Icons.home_outlined),
+          ),
+          IconButton(
+            tooltip: 'Login',
+            onPressed: () => Navigator.pushNamed(
+              context,
+              '/login',
+              arguments: const LoginRouteArgs(role: 'Tenant'),
+            ),
+            icon: const Icon(Icons.login_rounded),
+          ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 28),

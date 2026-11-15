@@ -111,21 +111,40 @@ class _LoginState extends State<Login> {
     );
   }
 
+  void _browseListings() {
+    Navigator.pushNamedAndRemoveUntil<void>(
+      context,
+      '/listings',
+      (route) => false,
+    );
+  }
+
+  void _goHome() {
+    Navigator.pushNamedAndRemoveUntil<void>(context, '/', (route) => false);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: ModalRoute.of(context)?.canPop == true
-          ? AppBar(
-              backgroundColor: Colors.transparent,
-              foregroundColor: const Color(0xFF173F58),
-              elevation: 0,
-              leading: IconButton(
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        foregroundColor: const Color(0xFF173F58),
+        elevation: 0,
+        leading: ModalRoute.of(context)?.canPop == true
+            ? IconButton(
                 tooltip: 'Back',
                 onPressed: () => Navigator.maybePop(context),
                 icon: const Icon(Icons.arrow_back),
-              ),
-            )
-          : null,
+              )
+            : null,
+        actions: [
+          IconButton(
+            tooltip: 'Home',
+            onPressed: _isLoading ? null : _goHome,
+            icon: const Icon(Icons.home_outlined),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -279,6 +298,14 @@ class _LoginState extends State<Login> {
                           fontSize: 12,
                           color: Color(0xFF3E5674),
                         ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Center(
+                      child: TextButton.icon(
+                        onPressed: _isLoading ? null : _browseListings,
+                        icon: const Icon(Icons.search_rounded),
+                        label: const Text('Browse property listings'),
                       ),
                     ),
                   ],
