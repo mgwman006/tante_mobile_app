@@ -33,7 +33,7 @@ class RentalProfilePickerPage extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Select a landlord or agent profile to continue, or create a new profile.',
+            'Select a manager profile to continue, or create a new profile.',
           ),
           const SizedBox(height: 20),
           if (profiles.isEmpty) ...[

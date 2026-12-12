@@ -23,7 +23,7 @@ class LandlordAccountPage extends StatelessWidget {
     final name = profile['name']?.toString() ?? 'Rental profile';
     return LandlordPageLayout(
       title: 'Account',
-      subtitle: 'Your Tante landlord or agent account.',
+      subtitle: 'Your Tante manager account.',
       children: [
         LandlordInfoCard(
           icon: Icons.business_outlined,

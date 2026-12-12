@@ -197,7 +197,7 @@ class _LoginState extends State<Login> {
                       segments: const [
                         ButtonSegment(
                           value: 'Landlord',
-                          label: Text('Landlord'),
+                          label: Text('Manager'),
                           icon: Icon(Icons.apartment_rounded),
                         ),
                         ButtonSegment(
@@ -280,7 +280,9 @@ class _LoginState extends State<Login> {
                               width: 22,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : Text('Log in as $_role'),
+                          : Text(
+                              'Log in as ${_role == 'Tenant' ? 'Tenant' : 'Manager'}',
+                            ),
                     ),
                     const SizedBox(height: 20),
                     Center(

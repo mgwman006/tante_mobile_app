@@ -2454,8 +2454,8 @@ void main() {
       '0712345678',
     );
     await tester.enterText(find.bySemanticsLabel('Password'), 'password');
-    await tester.ensureVisible(find.text('Log in as Landlord'));
-    await tester.tap(find.text('Log in as Landlord'));
+    await tester.ensureVisible(find.text('Log in as Manager'));
+    await tester.tap(find.text('Log in as Manager'));
     await tester.pumpAndSettle();
 
     expect(find.text('How can we address you?'), findsOneWidget);
@@ -2547,7 +2547,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome to Tante'), findsOneWidget);
-    expect(find.text('Log in as Landlord'), findsOneWidget);
+    expect(find.text('Log in as Manager'), findsOneWidget);
   });
 
   testWidgets('property search opens the rental listings screen', (
