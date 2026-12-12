@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:tante/services/tante_api.dart';
 
 import 'create_unit_page.dart';
+import '../widgets/image_manager.dart';
 import '../widgets/lease_terms_editor.dart';
 
 class PropertyDetailsPage extends StatefulWidget {
@@ -11,12 +12,16 @@ class PropertyDetailsPage extends StatefulWidget {
     required this.rentalProfileId,
     required this.api,
     required this.token,
+    this.createdByUserId = 0,
+    this.pickImages,
   });
 
   final int propertyId;
   final int rentalProfileId;
   final TanteApi api;
   final String token;
+  final int createdByUserId;
+  final ImageFilesPicker? pickImages;
 
   @override
   State<PropertyDetailsPage> createState() => _PropertyDetailsPageState();
@@ -27,6 +32,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   final Set<int> _updatingUnitIds = {};
   final Map<int, bool> _unitListingOverrides = {};
   final Map<int, List<Map<String, dynamic>>> _addedUnitsByBuilding = {};
+  List<Map<String, dynamic>>? _propertyImageOverrides;
+  final Map<int, List<Map<String, dynamic>>> _unitImageOverrides = {};
 
   @override
   void initState() {
@@ -88,6 +95,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
           buildingId: buildingId,
           rentalProfileId: widget.rentalProfileId,
           token: widget.token,
+          createdByUserId: widget.createdByUserId,
+          pickImages: widget.pickImages,
         ),
       ),
     );
@@ -141,6 +150,83 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     );
   }
 
+  Future<void> _managePropertyImages(
+    String propertyName,
+    List<Map<String, dynamic>> currentImages,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => ImageManagerDialog(
+        title: '$propertyName images',
+        images: currentImages,
+        pickImages: widget.pickImages,
+        onUpload: (file) => widget.api.uploadPropertyImage(
+          propertyId: widget.propertyId,
+          bytes: file.bytes,
+          fileName: file.name,
+          contentType: file.mimeType,
+          createdByUserId: widget.createdByUserId,
+          token: widget.token,
+        ),
+        onDelete: (imageId) => widget.api.deletePropertyImage(
+          propertyId: widget.propertyId,
+          imageId: imageId,
+          token: widget.token,
+        ),
+        onImagesChanged: (images) {
+          if (mounted) setState(() => _propertyImageOverrides = images);
+        },
+      ),
+    );
+  }
+
+  Future<void> _manageUnitImages(
+    int unitId,
+    String unitNumber,
+    List<Map<String, dynamic>> currentImages,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => ImageManagerDialog(
+        title: 'Unit $unitNumber images',
+        images: currentImages,
+        pickImages: widget.pickImages,
+        onUpload: (file) => widget.api.uploadUnitImage(
+          unitId: unitId,
+          bytes: file.bytes,
+          fileName: file.name,
+          contentType: file.mimeType,
+          createdByUserId: widget.createdByUserId,
+          token: widget.token,
+        ),
+        onDelete: (imageId) => widget.api.deleteUnitImage(
+          unitId: unitId,
+          imageId: imageId,
+          token: widget.token,
+        ),
+        onImagesChanged: (images) {
+          if (mounted) setState(() => _unitImageOverrides[unitId] = images);
+        },
+      ),
+    );
+  }
+
+  Future<void> _previewUnit(
+    Map<String, dynamic> unit,
+    Map<String, dynamic> property,
+    List<Map<String, dynamic>> unitImages,
+  ) async {
+    final address = _formatPropertyAddress(property);
+    await showDialog<void>(
+      context: context,
+      builder: (context) => UnitAdvertisementPreviewDialog(
+        unit: {...unit, 'images': unitImages},
+        propertyName: property['name']?.toString() ?? '',
+        address: address,
+      ),
+    );
+  }
+
   Widget _buildProperty(Map<String, dynamic> property) {
     final description = sanitizeRichHtml(
       property['description']?.toString() ?? '',
@@ -149,11 +235,22 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       property['buildings'],
       'The property service returned invalid building details.',
     );
+    final propertyImages =
+        _propertyImageOverrides ??
+        _objectList(
+          property['images'],
+          'The property service returned invalid property images.',
+        );
+    final propertyName = property['name']?.toString() ?? 'Property';
+    final visibleImages = propertyImages
+        .where((image) => imageUrlFromMap(image) != null)
+        .toList();
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
       children: [
         Text(
-          property['name']?.toString() ?? 'Property',
+          propertyName,
           style: Theme.of(
             context,
           ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
@@ -163,6 +260,55 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
           _readableEnum(property['type']),
           style: Theme.of(context).textTheme.titleMedium,
         ),
+        const SizedBox(height: 14),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              '${visibleImages.length} property image${visibleImages.length == 1 ? '' : 's'}',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            OutlinedButton.icon(
+              onPressed: () =>
+                  _managePropertyImages(propertyName, propertyImages),
+              icon: const Icon(Icons.photo_library_outlined),
+              label: const Text('Manage images'),
+            ),
+          ],
+        ),
+        if (visibleImages.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 84,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: visibleImages.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) => GestureDetector(
+                onTap: () => showImagePreviewDialog(
+                  context,
+                  images: visibleImages,
+                  initialIndex: index,
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox(
+                    width: 112,
+                    height: 84,
+                    child: Image.network(
+                      imageUrlFromMap(visibleImages[index])!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Container(
+                        color: const Color(0xFFE2E8F0),
+                        child: const Icon(Icons.broken_image_outlined),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
         if (description.trim().isNotEmpty) ...[
           const SizedBox(height: 16),
           Text(
@@ -183,12 +329,15 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
             ),
           )
         else
-          ...buildings.map(_buildBuilding),
+          ...buildings.map((building) => _buildBuilding(building, property)),
       ],
     );
   }
 
-  Widget _buildBuilding(Map<String, dynamic> building) {
+  Widget _buildBuilding(
+    Map<String, dynamic> building,
+    Map<String, dynamic> property,
+  ) {
     final units = [
       ..._objectList(
         building['units'],
@@ -231,17 +380,26 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                 child: Text('No units in this building yet.'),
               )
             else
-              ...units.map(_buildUnit),
+              ...units.map((unit) => _buildUnit(unit, property)),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildUnit(Map<String, dynamic> unit) {
+  Widget _buildUnit(Map<String, dynamic> unit, Map<String, dynamic> property) {
     final unitId = _intValue(unit['id']);
     final isListed =
         _unitListingOverrides[unitId] ?? (unit['isListed'] == true);
+    final unitImages =
+        (unitId != null ? _unitImageOverrides[unitId] : null) ??
+        _objectList(
+          unit['images'],
+          'The property service returned invalid unit images.',
+        );
+    final visibleUnitImages = unitImages
+        .where((image) => imageUrlFromMap(image) != null)
+        .toList();
     final rent = unit['rentAmount'];
     final detailParts = <String>[
       if (unit['type'] != null) _readableEnum(unit['type']),
@@ -265,44 +423,118 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               ),
               const SizedBox(height: 4),
               Text(detailParts.join(' · ')),
-              const SizedBox(height: 8),
-              if (isListed)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Chip(
-                    avatar: const Icon(
-                      Icons.campaign_outlined,
-                      size: 18,
-                      color: Color(0xFF16864A),
+              if (visibleUnitImages.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 64,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: visibleUnitImages.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) => GestureDetector(
+                      onTap: () => showImagePreviewDialog(
+                        context,
+                        images: visibleUnitImages,
+                        initialIndex: index,
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: SizedBox(
+                          width: 86,
+                          height: 64,
+                          child: Image.network(
+                            imageUrlFromMap(visibleUnitImages[index])!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Container(
+                              color: const Color(0xFFE2E8F0),
+                              child: const Icon(Icons.broken_image_outlined),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                    label: const Text('Advertised'),
-                    backgroundColor: const Color(0xFFE7F8E7),
-                  ),
-                )
-              else
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton.icon(
-                    onPressed:
-                        unitId == null || _updatingUnitIds.contains(unitId)
-                        ? null
-                        : () => _advertiseUnit(unit),
-                    icon: _updatingUnitIds.contains(unitId)
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.campaign_outlined),
-                    label: const Text('Advertise'),
                   ),
                 ),
+              ],
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: unitId == null
+                        ? null
+                        : () => _manageUnitImages(
+                            unitId,
+                            unit['unitNumber']?.toString() ?? '',
+                            unitImages,
+                          ),
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: Text(
+                      unitImages.isEmpty
+                          ? 'Images'
+                          : 'Images (${unitImages.length})',
+                    ),
+                  ),
+                  if (isListed) ...[
+                    Chip(
+                      avatar: const Icon(
+                        Icons.campaign_outlined,
+                        size: 18,
+                        color: Color(0xFF16864A),
+                      ),
+                      label: const Text('Advertised'),
+                      backgroundColor: const Color(0xFFE7F8E7),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _previewUnit(unit, property, unitImages),
+                      icon: const Icon(Icons.visibility_outlined),
+                      label: const Text('Preview'),
+                    ),
+                  ] else
+                    OutlinedButton.icon(
+                      onPressed:
+                          unitId == null || _updatingUnitIds.contains(unitId)
+                          ? null
+                          : () => _advertiseUnit(unit),
+                      icon: _updatingUnitIds.contains(unitId)
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.campaign_outlined),
+                      label: const Text('Advertise'),
+                    ),
+                ],
+              ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+String _formatPropertyAddress(Map<String, dynamic> property) {
+  final location = property['location'];
+  if (location is! Map) return '';
+  final address = location['address'];
+  if (address is String) return address;
+  if (address is! Map) return '';
+  return [
+        address['houseNumber'],
+        address['streetName'],
+        address['ward'],
+        address['city'],
+        address['region'],
+        address['country'],
+      ]
+      .whereType<Object>()
+      .map((part) => part.toString().trim())
+      .where((part) => part.isNotEmpty)
+      .join(', ');
 }
 
 List<Map<String, dynamic>> _objectList(Object? value, String errorMessage) {

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 const authApiBaseUrl = String.fromEnvironment(
   'AUTH_API_BASE_URL',
@@ -67,6 +68,7 @@ class RentalListing {
     required this.streetName,
     required this.city,
     required this.region,
+    this.images = const [],
   });
 
   final int id;
@@ -80,11 +82,28 @@ class RentalListing {
   final String streetName;
   final String city;
   final String region;
+  final List<RentalUnitImage> images;
+
+  RentalUnitImage? get coverImage {
+    for (final image in images) {
+      if (image.primaryImage && image.url.isNotEmpty) return image;
+    }
+    for (final image in images) {
+      if (image.url.isNotEmpty) return image;
+    }
+    return null;
+  }
 
   factory RentalListing.fromJson(Map<String, dynamic> json) {
     final location = json['location'];
     final address = location is Map ? location['address'] : null;
     final addressMap = address is Map ? address : const <String, dynamic>{};
+    final imageValues = json['images'];
+    if (imageValues != null && imageValues is! List) {
+      throw const TanteApiException(
+        'The property service returned invalid listing images.',
+      );
+    }
     return RentalListing(
       id: _requiredInt(json, 'id'),
       unitNumber: _requiredString(json, 'unitNumber'),
@@ -97,6 +116,14 @@ class RentalListing {
       streetName: addressMap['streetName']?.toString() ?? '',
       city: addressMap['city']?.toString() ?? '',
       region: addressMap['region']?.toString() ?? '',
+      images: (imageValues as List? ?? const []).map((image) {
+        if (image is! Map) {
+          throw const TanteApiException(
+            'The property service returned an invalid listing image.',
+          );
+        }
+        return RentalUnitImage.fromJson(Map<String, dynamic>.from(image));
+      }).toList(),
     );
   }
 }
@@ -109,15 +136,31 @@ class RentalListingsPage {
 }
 
 class RentalUnitImage {
-  const RentalUnitImage({required this.id, required this.url});
+  const RentalUnitImage({
+    required this.id,
+    required this.url,
+    this.fileName,
+    this.primaryImage = false,
+  });
 
   final int id;
   final String url;
+  final String? fileName;
+  final bool primaryImage;
 
   factory RentalUnitImage.fromJson(Map<String, dynamic> json) {
+    final rawUrl = json['url'] ?? json['imageUrl'];
+    final url = rawUrl?.toString().trim() ?? '';
+    if (url.isEmpty) {
+      throw const TanteApiException(
+        'The property service returned an image without a URL.',
+      );
+    }
     return RentalUnitImage(
       id: _requiredInt(json, 'id'),
-      url: _requiredString(json, 'url'),
+      url: url,
+      fileName: json['fileName']?.toString(),
+      primaryImage: json['primaryImage'] == true,
     );
   }
 }
@@ -162,6 +205,13 @@ class RentalUnitDetails {
   final String? propertyDescription;
   final List<String> address;
   final List<RentalUnitImage> images;
+
+  List<RentalUnitImage> get orderedImages {
+    if (images.length <= 1) return images;
+    final primary = images.where((image) => image.primaryImage);
+    final others = images.where((image) => !image.primaryImage);
+    return [...primary, ...others];
+  }
 
   factory RentalUnitDetails.fromJson(Map<String, dynamic> json) {
     final building = _requiredMap(json, 'building');
@@ -350,6 +400,116 @@ class TanteApi {
       );
     }
     return result;
+  }
+
+  Future<List<Map<String, dynamic>>> getPropertyImages(
+    int propertyId,
+    String token,
+  ) async {
+    final result = await _request(
+      'GET',
+      '$propertyApiBaseUrl/v1/properties/$propertyId/images',
+      token: token,
+    );
+    if (result is! List || result.any((image) => image is! Map)) {
+      throw const TanteApiException(
+        'The property service returned invalid property images.',
+      );
+    }
+    return result
+        .map((image) => Map<String, dynamic>.from(image as Map))
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> uploadPropertyImage({
+    required int propertyId,
+    required List<int> bytes,
+    required String fileName,
+    String? contentType,
+    required int createdByUserId,
+    required String token,
+  }) async {
+    final result = await _multipartPost(
+      '$propertyApiBaseUrl/v1/properties/$propertyId/images',
+      bytes: bytes,
+      fileName: fileName,
+      contentType: contentType,
+      fields: {if (createdByUserId > 0) 'createdByUserId': '$createdByUserId'},
+      token: token,
+    );
+    if (result is! Map) {
+      throw const TanteApiException(
+        'The property service returned an invalid uploaded property image.',
+      );
+    }
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<void> deletePropertyImage({
+    required int propertyId,
+    required int imageId,
+    required String token,
+  }) async {
+    await _request(
+      'DELETE',
+      '$propertyApiBaseUrl/v1/properties/$propertyId/images/$imageId',
+      token: token,
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getUnitImages(
+    int unitId,
+    String token,
+  ) async {
+    final result = await _request(
+      'GET',
+      '$propertyApiBaseUrl/v1/units/$unitId/images',
+      token: token,
+    );
+    if (result is! List || result.any((image) => image is! Map)) {
+      throw const TanteApiException(
+        'The property service returned invalid unit images.',
+      );
+    }
+    return result
+        .map((image) => Map<String, dynamic>.from(image as Map))
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> uploadUnitImage({
+    required int unitId,
+    required List<int> bytes,
+    required String fileName,
+    String? contentType,
+    required int createdByUserId,
+    required String token,
+  }) async {
+    final result = await _multipartPost(
+      '$propertyApiBaseUrl/v1/units/$unitId/images',
+      bytes: bytes,
+      fileName: fileName,
+      contentType: contentType,
+      fields: {if (createdByUserId > 0) 'createdByUserId': '$createdByUserId'},
+      token: token,
+    );
+    if (result is! Map) {
+      throw const TanteApiException(
+        'The property service returned an invalid uploaded unit image.',
+      );
+    }
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<void> deleteUnitImage({
+    required int unitId,
+    required int imageId,
+    required String token,
+  }) async {
+    await _request(
+      'DELETE',
+      '$propertyApiBaseUrl/v1/units/$unitId/images/$imageId',
+      token: token,
+    );
   }
 
   Future<Map<String, dynamic>> createUnit({
@@ -1245,51 +1405,17 @@ class TanteApi {
                 body: body == null ? null : jsonEncode(body),
               )
               .timeout(const Duration(seconds: 20)),
+        'DELETE' =>
+          await _client
+              .delete(uri, headers: headers)
+              .timeout(const Duration(seconds: 20)),
         'GET' =>
           await _client
               .get(uri, headers: headers)
               .timeout(const Duration(seconds: 20)),
         _ => throw const TanteApiException('Unsupported API request.'),
       };
-      dynamic decoded;
-      try {
-        decoded = response.body.isEmpty
-            ? <String, dynamic>{}
-            : jsonDecode(response.body);
-      } on FormatException {
-        throw const TanteApiException(
-          'The server returned an unreadable response.',
-        );
-      }
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        final message = decoded is Map
-            ? _apiErrorMessage(Map<String, dynamic>.from(decoded))
-            : '';
-        if (response.statusCode == 401 || response.statusCode == 403) {
-          throw TanteApiException(
-            message.isEmpty || message == 'UNAUTHORIZED'
-                ? 'Sign-in failed. Check your phone number and password.'
-                : message,
-            statusCode: response.statusCode,
-          );
-        }
-        throw TanteApiException(
-          message.isEmpty
-              ? 'Request failed (${response.statusCode}).'
-              : message,
-          statusCode: response.statusCode,
-        );
-      }
-      if (decoded is Map &&
-          decoded.containsKey('success') &&
-          decoded['success'] == false) {
-        final message = _apiErrorMessage(Map<String, dynamic>.from(decoded));
-        throw TanteApiException(
-          message.isEmpty ? 'The request could not be completed.' : message,
-        );
-      }
-      if (decoded is Map && decoded.containsKey('data')) return decoded['data'];
-      return decoded;
+      return _decodeResponse(response);
     } on TanteApiException {
       rethrow;
     } catch (_) {
@@ -1297,6 +1423,91 @@ class TanteApi {
         'Could not connect to Tante. Check your connection and try again.',
       );
     }
+  }
+
+  Future<dynamic> _multipartPost(
+    String url, {
+    required List<int> bytes,
+    required String fileName,
+    String? contentType,
+    Map<String, String> fields = const {},
+    required String token,
+  }) async {
+    try {
+      final request = http.MultipartRequest('POST', Uri.parse(url));
+      request.headers['Accept'] = 'application/json';
+      if (token.isNotEmpty) {
+        request.headers['Authorization'] = 'Bearer $token';
+      }
+      request.fields.addAll(fields);
+      MediaType? parsedMediaType;
+      if (contentType != null && contentType.contains('/')) {
+        try {
+          parsedMediaType = MediaType.parse(contentType);
+        } catch (_) {
+          parsedMediaType = null;
+        }
+      }
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'file',
+          bytes,
+          filename: fileName,
+          contentType: parsedMediaType,
+        ),
+      );
+      final streamed = await _client
+          .send(request)
+          .timeout(const Duration(seconds: 30));
+      final response = await http.Response.fromStream(streamed);
+      return _decodeResponse(response);
+    } on TanteApiException {
+      rethrow;
+    } catch (_) {
+      throw const TanteApiException(
+        'Could not connect to Tante. Check your connection and try again.',
+      );
+    }
+  }
+
+  dynamic _decodeResponse(http.Response response) {
+    dynamic decoded;
+    try {
+      decoded = response.body.isEmpty
+          ? <String, dynamic>{}
+          : jsonDecode(response.body);
+    } on FormatException {
+      throw const TanteApiException(
+        'The server returned an unreadable response.',
+      );
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final message = decoded is Map
+          ? _apiErrorMessage(Map<String, dynamic>.from(decoded))
+          : '';
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        throw TanteApiException(
+          message.isEmpty || message == 'UNAUTHORIZED'
+              ? 'Sign-in failed. Check your phone number and password.'
+              : message,
+          statusCode: response.statusCode,
+        );
+      }
+      throw TanteApiException(
+        message.isEmpty ? 'Request failed (${response.statusCode}).' : message,
+        statusCode: response.statusCode,
+      );
+    }
+    if (decoded is Map &&
+        decoded.containsKey('success') &&
+        decoded['success'] == false) {
+      final message = _apiErrorMessage(Map<String, dynamic>.from(decoded));
+      throw TanteApiException(
+        message.isEmpty ? 'The request could not be completed.' : message,
+      );
+    }
+    if (decoded is Map && decoded.containsKey('data')) return decoded['data'];
+    return decoded;
   }
 
   static List<Map<String, dynamic>> _maps(dynamic value) {

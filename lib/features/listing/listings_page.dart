@@ -391,12 +391,30 @@ class _ListingsPageState extends State<ListingsPage> {
       listing.region,
     ].where((part) => part.isNotEmpty).join(', ');
     final title = '${listing.propertyName} | Unit ${listing.unitNumber}';
+    final coverImage = listing.coverImage;
     final colors = [
       const [Color(0xFFCCFBF1), Color(0xFF99F6E4)],
       const [Color(0xFFFEF3C7), Color(0xFFFCD34D)],
       const [Color(0xFFDBEAFE), Color(0xFFBFDBFE)],
       const [Color(0xFFF1F5F9), Color(0xFFCBD5E1)],
     ][index % 4];
+    final placeholder = Container(
+      height: 180,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: colors,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Center(
+        child: Icon(
+          Icons.apartment_rounded,
+          size: 58,
+          color: TanteColors.navy.withValues(alpha: .45),
+        ),
+      ),
+    );
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
       clipBehavior: Clip.antiAlias,
@@ -409,17 +427,20 @@ class _ListingsPageState extends State<ListingsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              height: 150,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: colors,
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
+            SizedBox(
+              height: 180,
+              width: double.infinity,
               child: Stack(
+                fit: StackFit.expand,
                 children: [
+                  if (coverImage != null)
+                    Image.network(
+                      coverImage.url,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) => placeholder,
+                    )
+                  else
+                    placeholder,
                   Positioned(
                     left: 16,
                     top: 14,
@@ -427,13 +448,6 @@ class _ListingsPageState extends State<ListingsPage> {
                       label: Text(listing.status.toLowerCase()),
                       backgroundColor: Colors.white.withValues(alpha: .9),
                       visualDensity: VisualDensity.compact,
-                    ),
-                  ),
-                  Center(
-                    child: Icon(
-                      Icons.apartment_rounded,
-                      size: 58,
-                      color: TanteColors.navy.withValues(alpha: .45),
                     ),
                   ),
                 ],

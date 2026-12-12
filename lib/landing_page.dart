@@ -88,7 +88,7 @@ class _LandingPageState extends State<LandingPage> {
 
   Widget _buildHero() {
     return SizedBox(
-      height: 490,
+      height: 440,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -134,28 +134,18 @@ class _LandingPageState extends State<LandingPage> {
                   style: FilledButton.styleFrom(
                     backgroundColor: TanteColors.gold,
                     foregroundColor: TanteColors.text,
-                    minimumSize: const Size(190, 48),
+                    minimumSize: const Size(210, 48),
                   ),
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton(
-                  onPressed: () => _openLogin('Tenant'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: const BorderSide(color: Colors.white70),
-                    minimumSize: const Size(210, 46),
-                  ),
-                  child: const Text("I'm a tenant"),
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton(
                   onPressed: () => _openLogin('Landlord'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.white,
-                    side: const BorderSide(color: TanteColors.gold),
-                    minimumSize: const Size(210, 46),
+                    side: const BorderSide(color: Colors.white70),
+                    minimumSize: const Size(210, 48),
                   ),
-                  child: const Text("I'm a landlord / agent"),
+                  child: const Text('Manage properties'),
                 ),
                 const Spacer(),
                 const Text(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tante/features/landlord/widgets/image_manager.dart';
 import 'package:tante/features/landlord/widgets/lease_terms_editor.dart';
 import 'package:tante/services/tante_api.dart';
 
@@ -8,11 +9,13 @@ class CreatePropertyPage extends StatefulWidget {
     required this.api,
     required this.session,
     required this.rentalProfileId,
+    this.pickImages,
   });
 
   final TanteApi api;
   final AuthSession session;
   final int rentalProfileId;
+  final ImageFilesPicker? pickImages;
 
   @override
   State<CreatePropertyPage> createState() => _CreatePropertyPageState();
@@ -31,6 +34,7 @@ class _CreatePropertyPageState extends State<CreatePropertyPage> {
   final _buildingsController = TextEditingController(text: '1');
   String _type = 'STAND_ALONE_HOUSE';
   String _developmentStatus = 'OPERATIONAL';
+  List<PickedImageFile> _imageFiles = const [];
   bool _saving = false;
   bool _completed = false;
 
@@ -76,10 +80,37 @@ class _CreatePropertyPageState extends State<CreatePropertyPage> {
         description: sanitizeRichHtml(_descriptionController.text),
         developmentStatus: _developmentStatus,
       );
+      final propertyId = property['id'] is num
+          ? (property['id'] as num).toInt()
+          : int.tryParse(property['id']?.toString() ?? '');
+      final uploadedImages = <Map<String, dynamic>>[];
+      if (propertyId != null && _imageFiles.isNotEmpty) {
+        String? uploadError;
+        for (final file in _imageFiles) {
+          try {
+            final uploaded = await widget.api.uploadPropertyImage(
+              propertyId: propertyId,
+              bytes: file.bytes,
+              fileName: file.name,
+              contentType: file.mimeType,
+              createdByUserId: widget.session.userId,
+              token: widget.session.token,
+            );
+            uploadedImages.add(uploaded);
+          } on TanteApiException catch (error) {
+            uploadError = error.message;
+          }
+        }
+        if (uploadError != null && mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(uploadError)));
+        }
+      }
       if (mounted) {
         _completed = true;
         FocusManager.instance.primaryFocus?.unfocus();
-        Navigator.pop(context, property);
+        Navigator.pop(context, {...property, 'images': uploadedImages});
       }
     } on TanteApiException catch (error) {
       if (mounted) {
@@ -128,166 +159,180 @@ class _CreatePropertyPageState extends State<CreatePropertyPage> {
       ),
       body: Form(
         key: _formKey,
-        child: ListView(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          children: [
-            Text(
-              'Property details',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              key: const ValueKey('property-name-field'),
-              controller: _nameController,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Property name'),
-              validator: (value) => _required(value, 'a property name'),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: _type,
-              decoration: const InputDecoration(labelText: 'Property type'),
-              items: const [
-                DropdownMenuItem(value: 'LAND', child: Text('Land')),
-                DropdownMenuItem(
-                  value: 'STAND_ALONE_HOUSE',
-                  child: Text('Stand-alone house'),
-                ),
-                DropdownMenuItem(
-                  value: 'APARTMENTS_BUILDING',
-                  child: Text('Apartment building'),
-                ),
-                DropdownMenuItem(value: 'COMPOUND', child: Text('Compound')),
-                DropdownMenuItem(value: 'COMPLEX', child: Text('Complex')),
-              ],
-              onChanged: _saving
-                  ? null
-                  : (value) =>
-                        setState(() => _type = value ?? 'STAND_ALONE_HOUSE'),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: _developmentStatus,
-              decoration: const InputDecoration(
-                labelText: 'Development status',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Property details',
+                style: Theme.of(context).textTheme.titleLarge,
               ),
-              items: const [
-                DropdownMenuItem(value: 'PLANNING', child: Text('Planning')),
-                DropdownMenuItem(
-                  value: 'UNDER_CONSTRUCTION',
-                  child: Text('Under construction'),
-                ),
-                DropdownMenuItem(value: 'COMPLETED', child: Text('Completed')),
-                DropdownMenuItem(
-                  value: 'OPERATIONAL',
-                  child: Text('Operational'),
-                ),
-              ],
-              onChanged: _saving
-                  ? null
-                  : (value) => setState(
-                      () => _developmentStatus = value ?? 'OPERATIONAL',
-                    ),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _buildingsController,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Number of buildings',
+              const SizedBox(height: 16),
+              TextFormField(
+                key: const ValueKey('property-name-field'),
+                controller: _nameController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Property name'),
+                validator: (value) => _required(value, 'a property name'),
               ),
-              validator: (value) {
-                final count = int.tryParse(value?.trim() ?? '');
-                return count == null || count < 1
-                    ? 'Enter at least 1 building.'
-                    : null;
-              },
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Description (optional)',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: _saving ? null : _editDescription,
-                      icon: const Icon(Icons.edit_outlined),
-                      label: Text(
-                        _descriptionController.text.trim().isEmpty
-                            ? 'Add description'
-                            : 'Edit description',
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _type,
+                decoration: const InputDecoration(labelText: 'Property type'),
+                items: const [
+                  DropdownMenuItem(value: 'LAND', child: Text('Land')),
+                  DropdownMenuItem(
+                    value: 'STAND_ALONE_HOUSE',
+                    child: Text('Stand-alone house'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'APARTMENTS_BUILDING',
+                    child: Text('Apartment building'),
+                  ),
+                  DropdownMenuItem(value: 'COMPOUND', child: Text('Compound')),
+                  DropdownMenuItem(value: 'COMPLEX', child: Text('Complex')),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) =>
+                          setState(() => _type = value ?? 'STAND_ALONE_HOUSE'),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _developmentStatus,
+                decoration: const InputDecoration(
+                  labelText: 'Development status',
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'PLANNING', child: Text('Planning')),
+                  DropdownMenuItem(
+                    value: 'UNDER_CONSTRUCTION',
+                    child: Text('Under construction'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'COMPLETED',
+                    child: Text('Completed'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'OPERATIONAL',
+                    child: Text('Operational'),
+                  ),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(
+                        () => _developmentStatus = value ?? 'OPERATIONAL',
                       ),
-                    ),
-                    if (_descriptionController.text.trim().isNotEmpty) ...[
-                      const Divider(),
-                      RichHtmlContent(html: _descriptionController.text),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _buildingsController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Number of buildings',
+                ),
+                validator: (value) {
+                  final count = int.tryParse(value?.trim() ?? '');
+                  return count == null || count < 1
+                      ? 'Enter at least 1 building.'
+                      : null;
+                },
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Description (optional)',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: _saving ? null : _editDescription,
+                        icon: const Icon(Icons.edit_outlined),
+                        label: Text(
+                          _descriptionController.text.trim().isEmpty
+                              ? 'Add description'
+                              : 'Edit description',
+                        ),
+                      ),
+                      if (_descriptionController.text.trim().isNotEmpty) ...[
+                        const Divider(),
+                        RichHtmlContent(html: _descriptionController.text),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Property address',
-                style: TextStyle(fontWeight: FontWeight.w700),
+              const SizedBox(height: 16),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Property address',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: _houseNumberController,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'House / plot number (optional)',
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _houseNumberController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'House / plot number (optional)',
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) return null;
+                  return int.tryParse(value.trim()) == null
+                      ? 'Enter a valid number.'
+                      : null;
+                },
               ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) return null;
-                return int.tryParse(value.trim()) == null
-                    ? 'Enter a valid number.'
-                    : null;
-              },
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              key: const ValueKey('property-street-field'),
-              controller: _streetController,
-              decoration: const InputDecoration(labelText: 'Street'),
-              validator: (value) => _required(value, 'a street'),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _wardController,
-              decoration: const InputDecoration(labelText: 'Ward (optional)'),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              key: const ValueKey('property-city-field'),
-              controller: _cityController,
-              decoration: const InputDecoration(labelText: 'City'),
-              validator: (value) => _required(value, 'a city'),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              key: const ValueKey('property-region-field'),
-              controller: _regionController,
-              decoration: const InputDecoration(labelText: 'Region'),
-              validator: (value) => _required(value, 'a region'),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              key: const ValueKey('property-country-field'),
-              controller: _countryController,
-              decoration: const InputDecoration(labelText: 'Country'),
-              validator: (value) => _required(value, 'a country'),
-            ),
-          ],
+              const SizedBox(height: 12),
+              TextFormField(
+                key: const ValueKey('property-street-field'),
+                controller: _streetController,
+                decoration: const InputDecoration(labelText: 'Street'),
+                validator: (value) => _required(value, 'a street'),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _wardController,
+                decoration: const InputDecoration(labelText: 'Ward (optional)'),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                key: const ValueKey('property-city-field'),
+                controller: _cityController,
+                decoration: const InputDecoration(labelText: 'City'),
+                validator: (value) => _required(value, 'a city'),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                key: const ValueKey('property-region-field'),
+                controller: _regionController,
+                decoration: const InputDecoration(labelText: 'Region'),
+                validator: (value) => _required(value, 'a region'),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                key: const ValueKey('property-country-field'),
+                controller: _countryController,
+                decoration: const InputDecoration(labelText: 'Country'),
+                validator: (value) => _required(value, 'a country'),
+              ),
+              const SizedBox(height: 16),
+              ImageFilePickerSection(
+                files: _imageFiles,
+                onChanged: (files) => setState(() => _imageFiles = files),
+                disabled: _saving,
+                pickImages: widget.pickImages,
+                label: 'Property images',
+              ),
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: SafeArea(

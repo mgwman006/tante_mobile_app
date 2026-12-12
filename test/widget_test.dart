@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tante/features/landlord/pages/create_property_page.dart';
+import 'package:tante/features/landlord/pages/create_unit_page.dart';
 import 'package:tante/features/landlord/pages/landlord_properties_page.dart';
 import 'package:tante/features/landlord/pages/landlord_overview_page.dart';
 import 'package:tante/features/landlord/pages/landlord_leases_page.dart';
@@ -13,8 +15,11 @@ import 'package:tante/features/landlord/pages/lease_details_page.dart';
 import 'package:tante/features/landlord/pages/property_details_page.dart';
 import 'package:tante/features/landlord/dialogs/create_rental_profile_dialog.dart';
 import 'package:tante/features/auth/complete_user_profile_page.dart';
+import 'package:tante/features/landlord/widgets/image_manager.dart';
 import 'package:tante/features/landlord/widgets/lease_terms_editor.dart';
 import 'package:tante/features/landlord/landlord_home.dart';
+import 'package:tante/features/listing/listings_page.dart';
+import 'package:tante/features/listing/unit_details_page.dart';
 import 'package:tante/features/tenant/tenant_home.dart';
 import 'package:tante/main.dart';
 import 'package:tante/login.dart';
@@ -1911,8 +1916,10 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Find a property'), findsOneWidget);
-      expect(find.text("I'm a tenant"), findsOneWidget);
-      expect(find.text("I'm a landlord / agent"), findsOneWidget);
+      expect(find.text('Manage properties'), findsOneWidget);
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(find.text("I'm a tenant"), findsNothing);
+      expect(find.text("I'm a landlord / agent"), findsNothing);
     },
   );
 
@@ -1943,7 +1950,7 @@ void main() {
   testWidgets('tenant sign-in opens the tenant login form', (tester) async {
     await tester.pumpWidget(const MyApp());
 
-    await tester.tap(find.text("I'm a tenant"));
+    await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome to Tante'), findsOneWidget);
@@ -1957,7 +1964,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(const MyApp());
-    await tester.tap(find.text("I'm a tenant"));
+    await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Browse property listings'));
@@ -1970,7 +1977,7 @@ void main() {
 
   testWidgets('login home button returns to the landing page', (tester) async {
     await tester.pumpWidget(const MyApp());
-    await tester.tap(find.text("I'm a tenant"));
+    await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Home'));
@@ -2536,7 +2543,7 @@ void main() {
     await tester.pumpWidget(const MyApp());
 
     await tester.pumpAndSettle();
-    await tester.tap(find.text("I'm a landlord / agent"));
+    await tester.tap(find.text('Manage properties'));
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome to Tante'), findsOneWidget);
@@ -2613,6 +2620,802 @@ void main() {
 
     expect(find.text('Viewing request failed'), findsNothing);
     expect(find.text('Home details'), findsOneWidget);
+  });
+
+  test(
+    'property and unit image APIs upload, fetch, and delete images',
+    () async {
+      final recorded = <http.BaseRequest>[];
+      final api = TanteApi(
+        client: MockClient.streaming((request, bodyStream) async {
+          recorded.add(request);
+          await bodyStream.drain<void>();
+          final path = request.url.path;
+          if (request.method == 'POST' &&
+              path.endsWith('/properties/5/images')) {
+            return http.StreamedResponse(
+              Stream.value(
+                utf8.encode(
+                  jsonEncode({
+                    'success': true,
+                    'data': {
+                      'id': 99,
+                      'url': 'https://cdn.example/prop-99.jpg',
+                      'fileName': 'front.jpg',
+                      'primaryImage': true,
+                    },
+                  }),
+                ),
+              ),
+              200,
+            );
+          }
+          if (request.method == 'GET' &&
+              path.endsWith('/properties/5/images')) {
+            return http.StreamedResponse(
+              Stream.value(
+                utf8.encode(
+                  jsonEncode({
+                    'success': true,
+                    'data': [
+                      {
+                        'id': 99,
+                        'url': 'https://cdn.example/prop-99.jpg',
+                        'fileName': 'front.jpg',
+                        'primaryImage': true,
+                      },
+                    ],
+                  }),
+                ),
+              ),
+              200,
+            );
+          }
+          if (request.method == 'POST' && path.endsWith('/units/12/images')) {
+            return http.StreamedResponse(
+              Stream.value(
+                utf8.encode(
+                  jsonEncode({
+                    'success': true,
+                    'data': {
+                      'id': 88,
+                      'imageUrl': 'https://cdn.example/unit-88.jpg',
+                      'fileName': 'room.png',
+                      'primaryImage': false,
+                    },
+                  }),
+                ),
+              ),
+              200,
+            );
+          }
+          if (request.method == 'DELETE') {
+            return http.StreamedResponse(
+              Stream.value(utf8.encode(jsonEncode({'success': true}))),
+              200,
+            );
+          }
+          return http.StreamedResponse(
+            Stream.value(
+              utf8.encode(jsonEncode({'success': true, 'data': []})),
+            ),
+            200,
+          );
+        }),
+      );
+
+      final uploadedProp = await api.uploadPropertyImage(
+        propertyId: 5,
+        bytes: [1, 2, 3],
+        fileName: 'front.jpg',
+        contentType: 'image/jpeg',
+        createdByUserId: 42,
+        token: 'jwt-token',
+      );
+      expect(uploadedProp['id'], 99);
+      final propPost = recorded.last as http.MultipartRequest;
+      expect(propPost.headers['Authorization'], 'Bearer jwt-token');
+      expect(propPost.fields['createdByUserId'], '42');
+      expect(propPost.files.single.filename, 'front.jpg');
+
+      final fetchedProps = await api.getPropertyImages(5, 'jwt-token');
+      expect(fetchedProps, hasLength(1));
+
+      await api.deletePropertyImage(
+        propertyId: 5,
+        imageId: 99,
+        token: 'jwt-token',
+      );
+      expect(recorded.last.method, 'DELETE');
+      expect(recorded.last.url.path, endsWith('/v1/properties/5/images/99'));
+
+      final uploadedUnit = await api.uploadUnitImage(
+        unitId: 12,
+        bytes: [4, 5, 6],
+        fileName: 'room.png',
+        contentType: 'image/png',
+        createdByUserId: 42,
+        token: 'jwt-token',
+      );
+      expect(uploadedUnit['id'], 88);
+
+      await api.deleteUnitImage(unitId: 12, imageId: 88, token: 'jwt-token');
+      expect(recorded.last.method, 'DELETE');
+      expect(recorded.last.url.path, endsWith('/v1/units/12/images/88'));
+    },
+  );
+
+  test(
+    'listed-units and unit-details APIs parse images with primaryImage and imageUrl fallbacks',
+    () async {
+      final api = TanteApi(
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/v1/units')) {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'data': {
+                  'items': [
+                    {
+                      'id': 10,
+                      'unitNumber': 'B1',
+                      'numberOfBedrooms': 2,
+                      'numberOfBathrooms': 1,
+                      'rentAmount': 700000,
+                      'type': 'FLAT',
+                      'status': 'AVAILABLE',
+                      'propertyName': 'Palm View',
+                      'location': {
+                        'address': {
+                          'streetName': 'Bagamoyo Road',
+                          'city': 'Dar es Salaam',
+                          'region': 'Dar es Salaam',
+                        },
+                      },
+                      'images': [
+                        {
+                          'id': 1,
+                          'imageUrl': 'https://cdn.example/secondary.jpg',
+                          'primaryImage': false,
+                        },
+                        {
+                          'id': 2,
+                          'url': 'https://cdn.example/primary.jpg',
+                          'primaryImage': true,
+                        },
+                      ],
+                    },
+                  ],
+                  'totalElements': 1,
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'id': 10,
+                'unitNumber': 'B1',
+                'rentalProfileId': 7,
+                'numberOfBedrooms': 2,
+                'numberOfBathrooms': 1,
+                'numberParkingSpots': 1,
+                'rentAmount': 700000,
+                'type': 'FLAT',
+                'status': 'AVAILABLE',
+                'floorNumber': 1,
+                'building': {
+                  'number': 1,
+                  'name': 'Block A',
+                  'property': {
+                    'name': 'Palm View',
+                    'location': {
+                      'address': {
+                        'streetName': 'Bagamoyo Road',
+                        'city': 'Dar es Salaam',
+                      },
+                    },
+                  },
+                },
+                'images': [
+                  {
+                    'id': 1,
+                    'url': 'https://cdn.example/other.jpg',
+                    'primaryImage': false,
+                  },
+                  {
+                    'id': 2,
+                    'url': 'https://cdn.example/primary.jpg',
+                    'primaryImage': true,
+                  },
+                ],
+              },
+            }),
+            200,
+          );
+        }),
+      );
+
+      final page = await api.getListedUnits(
+        page: 0,
+        location: '',
+        type: '',
+        minBedrooms: 0,
+        minRent: '',
+        maxRent: '',
+      );
+      expect(page.items.single.coverImage?.id, 2);
+      expect(
+        page.items.single.coverImage?.url,
+        'https://cdn.example/primary.jpg',
+      );
+
+      final details = await api.getUnitDetails(10);
+      expect(details.orderedImages.first.id, 2);
+      expect(details.orderedImages.first.primaryImage, isTrue);
+    },
+  );
+
+  testWidgets(
+    'listings page renders cover image when available and placeholder otherwise',
+    (tester) async {
+      final api = TanteApi(
+        client: MockClient((request) async {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'items': [
+                  {
+                    'id': 1,
+                    'unitNumber': 'A1',
+                    'numberOfBedrooms': 1,
+                    'numberOfBathrooms': 1,
+                    'rentAmount': 500000,
+                    'type': 'FLAT',
+                    'status': 'AVAILABLE',
+                    'propertyName': 'With Photo',
+                    'location': {
+                      'address': {'city': 'Dar es Salaam'},
+                    },
+                    'images': [
+                      {
+                        'id': 50,
+                        'url': 'https://cdn.example/cover.jpg',
+                        'primaryImage': true,
+                      },
+                    ],
+                  },
+                  {
+                    'id': 2,
+                    'unitNumber': 'A2',
+                    'numberOfBedrooms': 1,
+                    'numberOfBathrooms': 1,
+                    'rentAmount': 600000,
+                    'type': 'FLAT',
+                    'status': 'AVAILABLE',
+                    'propertyName': 'No Photo',
+                    'location': {
+                      'address': {'city': 'Arusha'},
+                    },
+                    'images': [],
+                  },
+                ],
+                'totalElements': 2,
+              },
+            }),
+            200,
+          );
+        }),
+      );
+
+      await tester.pumpWidget(MaterialApp(home: ListingsPage(api: api)));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Image), findsOneWidget);
+      expect(
+        (tester.widget<Image>(find.byType(Image)).image as NetworkImage).url,
+        'https://cdn.example/cover.jpg',
+      );
+    },
+  );
+
+  testWidgets(
+    'unit details page orders primary photo first and switches thumbnails',
+    (tester) async {
+      final api = TanteApi(
+        client: MockClient((request) async {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'id': 10,
+                'unitNumber': 'B1',
+                'rentalProfileId': 7,
+                'numberOfBedrooms': 2,
+                'numberOfBathrooms': 1,
+                'numberParkingSpots': 1,
+                'rentAmount': 700000,
+                'type': 'FLAT',
+                'status': 'AVAILABLE',
+                'floorNumber': 1,
+                'building': {
+                  'number': 1,
+                  'name': 'Block A',
+                  'property': {
+                    'name': 'Palm View',
+                    'location': {
+                      'address': {'city': 'Dar es Salaam'},
+                    },
+                  },
+                },
+                'images': [
+                  {
+                    'id': 1,
+                    'url': 'https://cdn.example/other.jpg',
+                    'primaryImage': false,
+                  },
+                  {
+                    'id': 2,
+                    'url': 'https://cdn.example/primary.jpg',
+                    'primaryImage': true,
+                  },
+                ],
+              },
+            }),
+            200,
+          );
+        }),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(home: UnitDetailsPage(unitId: 10, api: api)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Primary photo'), findsOneWidget);
+      expect(find.text('2 photos'), findsOneWidget);
+      expect(find.text('1 / 2'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('unit-gallery-thumb-1')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 / 2'), findsOneWidget);
+      expect(find.text('Property photo'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'create property page selects and uploads property images after creation',
+    (tester) async {
+      var uploadedCount = 0;
+      final api = TanteApi(
+        client: MockClient.streaming((request, bodyStream) async {
+          await bodyStream.drain<void>();
+          if (request.method == 'POST' &&
+              request.url.path.endsWith('/properties/rental-profile/7')) {
+            return http.StreamedResponse(
+              Stream.value(
+                utf8.encode(
+                  jsonEncode({
+                    'success': true,
+                    'data': {'id': 55, 'name': 'Green Court'},
+                  }),
+                ),
+              ),
+              200,
+            );
+          }
+          if (request.method == 'POST' &&
+              request.url.path.endsWith('/properties/55/images')) {
+            uploadedCount += 1;
+            return http.StreamedResponse(
+              Stream.value(
+                utf8.encode(
+                  jsonEncode({
+                    'success': true,
+                    'data': {
+                      'id': 101,
+                      'url': 'https://cdn.example/prop-101.jpg',
+                      'fileName': 'house.png',
+                      'primaryImage': true,
+                    },
+                  }),
+                ),
+              ),
+              200,
+            );
+          }
+          return http.StreamedResponse(Stream.value([]), 404);
+        }),
+      );
+
+      Map<String, dynamic>? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  result = await Navigator.of(context)
+                      .push<Map<String, dynamic>>(
+                        MaterialPageRoute(
+                          builder: (_) => CreatePropertyPage(
+                            api: api,
+                            session: const AuthSession(
+                              phoneNumber: '+255712345678',
+                              token: 'test-token',
+                              userId: 42,
+                              role: 'Landlord',
+                            ),
+                            rentalProfileId: 7,
+                            pickImages: () async => [
+                              PickedImageFile(
+                                name: 'house.png',
+                                bytes: Uint8List.fromList([1, 2, 3]),
+                                mimeType: 'image/png',
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                },
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('property-name-field')),
+        'Green Court',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('property-street-field')),
+        'Mlimani Road',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('property-city-field')),
+        'Dar es Salaam',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('property-region-field')),
+        'Dar es Salaam',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('property-country-field')),
+        'Tanzania',
+      );
+
+      await tester.ensureVisible(find.text('Select images'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Select images'));
+      await tester.pumpAndSettle();
+      expect(find.text('house.png'), findsOneWidget);
+
+      await tester.tap(find.text('Create property'));
+      await tester.pumpAndSettle();
+
+      expect(uploadedCount, 1);
+      expect(result?['id'], 55);
+      expect((result?['images'] as List), hasLength(1));
+    },
+  );
+
+  testWidgets(
+    'create unit page selects and uploads unit images after creation',
+    (tester) async {
+      var uploadedCount = 0;
+      final api = TanteApi(
+        client: MockClient.streaming((request, bodyStream) async {
+          await bodyStream.drain<void>();
+          if (request.method == 'POST' &&
+              request.url.path.endsWith('/units/building/3')) {
+            return http.StreamedResponse(
+              Stream.value(
+                utf8.encode(
+                  jsonEncode({
+                    'success': true,
+                    'data': {'id': 77, 'unitNumber': 'C3'},
+                  }),
+                ),
+              ),
+              200,
+            );
+          }
+          if (request.method == 'POST' &&
+              request.url.path.endsWith('/units/77/images')) {
+            uploadedCount += 1;
+            return http.StreamedResponse(
+              Stream.value(
+                utf8.encode(
+                  jsonEncode({
+                    'success': true,
+                    'data': {
+                      'id': 202,
+                      'url': 'https://cdn.example/unit-202.jpg',
+                      'fileName': 'living.jpg',
+                      'primaryImage': true,
+                    },
+                  }),
+                ),
+              ),
+              200,
+            );
+          }
+          return http.StreamedResponse(Stream.value([]), 404);
+        }),
+      );
+
+      Map<String, dynamic>? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  result = await Navigator.of(context)
+                      .push<Map<String, dynamic>>(
+                        MaterialPageRoute(
+                          builder: (_) => CreateUnitPage(
+                            api: api,
+                            buildingId: 3,
+                            rentalProfileId: 7,
+                            token: 'test-token',
+                            createdByUserId: 42,
+                            pickImages: () async => [
+                              PickedImageFile(
+                                name: 'living.jpg',
+                                bytes: Uint8List.fromList([7, 8, 9]),
+                                mimeType: 'image/jpeg',
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                },
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('new-unit-number')),
+        'C3',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('new-unit-rent')),
+        '450000',
+      );
+      await tester.ensureVisible(find.text('Select images'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Select images'));
+      await tester.pumpAndSettle();
+      expect(find.text('living.jpg'), findsOneWidget);
+
+      await tester.tap(find.text('Create unit'));
+      await tester.pumpAndSettle();
+
+      expect(uploadedCount, 1);
+      expect(result?['id'], 77);
+      expect((result?['images'] as List), hasLength(1));
+    },
+  );
+
+  testWidgets(
+    'property details page manages property and unit images and previews advertised unit',
+    (tester) async {
+      var deletedPropertyImageId = -1;
+      final api = TanteApi(
+        client: MockClient.streaming((request, bodyStream) async {
+          await bodyStream.drain<void>();
+          if (request.method == 'GET' &&
+              request.url.path.endsWith('/v1/properties/1')) {
+            return http.StreamedResponse(
+              Stream.value(
+                utf8.encode(
+                  jsonEncode({
+                    'success': true,
+                    'data': {
+                      'id': 1,
+                      'name': 'Palm View',
+                      'type': 'APARTMENTS_BUILDING',
+                      'location': {
+                        'address': {'city': 'Dar es Salaam'},
+                      },
+                      'images': [
+                        {
+                          'id': 10,
+                          'url': 'https://cdn.example/prop-10.jpg',
+                          'fileName': 'exterior.jpg',
+                          'primaryImage': true,
+                        },
+                      ],
+                      'buildings': [
+                        {
+                          'id': 2,
+                          'number': 1,
+                          'name': 'Block A',
+                          'units': [
+                            {
+                              'id': 30,
+                              'unitNumber': 'A1',
+                              'numberOfBedrooms': 2,
+                              'numberOfBathrooms': 1,
+                              'numberParkingSpots': 1,
+                              'rentAmount': 600000,
+                              'type': 'FLAT',
+                              'status': 'AVAILABLE',
+                              'isListed': true,
+                              'images': [
+                                {
+                                  'id': 20,
+                                  'url': 'https://cdn.example/unit-20.jpg',
+                                  'fileName': 'kitchen.jpg',
+                                },
+                              ],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  }),
+                ),
+              ),
+              200,
+            );
+          }
+          if (request.method == 'DELETE' &&
+              request.url.path.endsWith('/v1/properties/1/images/10')) {
+            deletedPropertyImageId = 10;
+            return http.StreamedResponse(
+              Stream.value(utf8.encode(jsonEncode({'success': true}))),
+              200,
+            );
+          }
+          if (request.method == 'POST' &&
+              request.url.path.endsWith('/v1/units/30/images')) {
+            return http.StreamedResponse(
+              Stream.value(
+                utf8.encode(
+                  jsonEncode({
+                    'success': true,
+                    'data': {
+                      'id': 21,
+                      'url': 'https://cdn.example/unit-21.jpg',
+                      'fileName': 'bedroom.jpg',
+                      'primaryImage': false,
+                    },
+                  }),
+                ),
+              ),
+              200,
+            );
+          }
+          return http.StreamedResponse(Stream.value([]), 404);
+        }),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PropertyDetailsPage(
+            propertyId: 1,
+            rentalProfileId: 7,
+            api: api,
+            token: 'test-token',
+            createdByUserId: 42,
+            pickImages: () async => [
+              PickedImageFile(
+                name: 'bedroom.jpg',
+                bytes: Uint8List.fromList([1, 2, 3]),
+                mimeType: 'image/jpeg',
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 property image'), findsOneWidget);
+      expect(find.text('Manage images'), findsOneWidget);
+      expect(find.text('Images (1)'), findsOneWidget);
+      expect(find.text('Preview'), findsOneWidget);
+
+      // Delete existing property image via Manage images dialog
+      await tester.tap(find.text('Manage images'));
+      await tester.pumpAndSettle();
+      expect(find.text('Palm View images'), findsOneWidget);
+      expect(find.text('exterior.jpg'), findsOneWidget);
+
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete this image?'), findsOneWidget);
+      await tester.tap(find.text('Delete').last);
+      await tester.pumpAndSettle();
+
+      expect(deletedPropertyImageId, 10);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 property images'), findsOneWidget);
+
+      // Upload new unit image via Images (1) dialog
+      await tester.tap(find.text('Images (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unit A1 images'), findsOneWidget);
+      await tester.tap(find.text('Select images'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Upload 1 image'));
+      await tester.pumpAndSettle();
+      expect(find.text('bedroom.jpg'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(find.text('Images (2)'), findsOneWidget);
+
+      // Preview advertised unit
+      await tester.tap(find.text('Preview'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unit advertisement preview'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Unit A1'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+
+      // Tap unit image thumbnail to open full-screen preview
+      await tester.tap(
+        find
+            .descendant(of: find.byType(ListView), matching: find.byType(Image))
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Close preview'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close preview'));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('image manager dialog surfaces picker and upload errors inline', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ImageManagerDialog(
+            title: 'Unit A1 images',
+            images: const [],
+            pickImages: () async =>
+                throw Exception('MissingPluginException(No implementation)'),
+            onUpload: (_) async =>
+                throw const TanteApiException('Upload failed'),
+            onDelete: (_) async {},
+            onImagesChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Select images'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Image picker is not initialized'),
+      findsOneWidget,
+    );
   });
 }
 

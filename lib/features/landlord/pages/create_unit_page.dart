@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:tante/features/landlord/widgets/image_manager.dart';
 import 'package:tante/services/tante_api.dart';
 
 class CreateUnitPage extends StatefulWidget {
@@ -9,12 +10,16 @@ class CreateUnitPage extends StatefulWidget {
     required this.buildingId,
     required this.rentalProfileId,
     required this.token,
+    this.createdByUserId = 0,
+    this.pickImages,
   });
 
   final TanteApi api;
   final int buildingId;
   final int rentalProfileId;
   final String token;
+  final int createdByUserId;
+  final ImageFilesPicker? pickImages;
 
   @override
   State<CreateUnitPage> createState() => _CreateUnitPageState();
@@ -29,6 +34,7 @@ class _CreateUnitPageState extends State<CreateUnitPage> {
   final _rentController = TextEditingController();
   final _roomSizeController = TextEditingController();
   String _type = 'FLAT';
+  List<PickedImageFile> _imageFiles = const [];
   String? _error;
   bool _saving = false;
 
@@ -65,9 +71,36 @@ class _CreateUnitPageState extends State<CreateUnitPage> {
             : int.parse(_roomSizeController.text.trim()),
         sizeUnit: _roomSizeController.text.trim().isEmpty ? null : 'SQM',
       );
+      final unitId = unit['id'] is num
+          ? (unit['id'] as num).toInt()
+          : int.tryParse(unit['id']?.toString() ?? '');
+      final uploadedImages = <Map<String, dynamic>>[];
+      if (unitId != null && _imageFiles.isNotEmpty) {
+        String? uploadError;
+        for (final file in _imageFiles) {
+          try {
+            final uploaded = await widget.api.uploadUnitImage(
+              unitId: unitId,
+              bytes: file.bytes,
+              fileName: file.name,
+              contentType: file.mimeType,
+              createdByUserId: widget.createdByUserId,
+              token: widget.token,
+            );
+            uploadedImages.add(uploaded);
+          } on TanteApiException catch (error) {
+            uploadError = error.message;
+          }
+        }
+        if (uploadError != null && mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(uploadError)));
+        }
+      }
       if (!mounted) return;
       FocusManager.instance.primaryFocus?.unfocus();
-      Navigator.pop(context, unit);
+      Navigator.pop(context, {...unit, 'images': uploadedImages});
     } on TanteApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } finally {
@@ -94,96 +127,112 @@ class _CreateUnitPageState extends State<CreateUnitPage> {
       ),
       body: Form(
         key: _formKey,
-        child: ListView(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          children: [
-            Text('Unit details', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 16),
-            TextFormField(
-              key: const ValueKey('new-unit-number'),
-              controller: _unitNumberController,
-              decoration: const InputDecoration(labelText: 'Unit number'),
-              validator: (value) => value == null || value.trim().isEmpty
-                  ? 'Enter a unit number.'
-                  : null,
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: _type,
-              decoration: const InputDecoration(labelText: 'Unit type'),
-              items: const [
-                DropdownMenuItem(value: 'FLAT', child: Text('Flat')),
-                DropdownMenuItem(value: 'HOUSE', child: Text('House')),
-                DropdownMenuItem(value: 'ROOM', child: Text('Room')),
-                DropdownMenuItem(value: 'OFFICE', child: Text('Office')),
-                DropdownMenuItem(value: 'SHOP', child: Text('Shop')),
-              ],
-              onChanged: _saving
-                  ? null
-                  : (value) => setState(() => _type = value ?? 'FLAT'),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              key: const ValueKey('new-unit-bedrooms'),
-              controller: _bedroomsController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Bedrooms'),
-              validator: (value) => _nonNegativeInteger(value, 'bedroom count'),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              key: const ValueKey('new-unit-bathrooms'),
-              controller: _bathroomsController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Bathrooms'),
-              validator: (value) =>
-                  _nonNegativeInteger(value, 'bathroom count'),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              key: const ValueKey('new-unit-parking'),
-              controller: _parkingController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Parking spaces'),
-              validator: (value) => _nonNegativeInteger(value, 'parking count'),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              key: const ValueKey('new-unit-rent'),
-              controller: _rentController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Unit details',
+                style: Theme.of(context).textTheme.titleLarge,
               ),
-              decoration: const InputDecoration(
-                labelText: 'Monthly rent (TSh)',
+              const SizedBox(height: 16),
+              TextFormField(
+                key: const ValueKey('new-unit-number'),
+                controller: _unitNumberController,
+                decoration: const InputDecoration(labelText: 'Unit number'),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Enter a unit number.'
+                    : null,
               ),
-              validator: (value) {
-                final amount = double.tryParse(
-                  (value ?? '').replaceAll(',', '').trim(),
-                );
-                return amount == null || amount <= 0
-                    ? 'Enter a rent amount greater than zero.'
-                    : null;
-              },
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              key: const ValueKey('new-unit-room-size'),
-              controller: _roomSizeController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(
-                labelText: 'Room size in square metres (optional)',
-              ),
-            ),
-            if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(_error!, style: const TextStyle(color: Colors.red)),
+              DropdownButtonFormField<String>(
+                initialValue: _type,
+                decoration: const InputDecoration(labelText: 'Unit type'),
+                items: const [
+                  DropdownMenuItem(value: 'FLAT', child: Text('Flat')),
+                  DropdownMenuItem(value: 'HOUSE', child: Text('House')),
+                  DropdownMenuItem(value: 'ROOM', child: Text('Room')),
+                  DropdownMenuItem(value: 'OFFICE', child: Text('Office')),
+                  DropdownMenuItem(value: 'SHOP', child: Text('Shop')),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _type = value ?? 'FLAT'),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                key: const ValueKey('new-unit-bedrooms'),
+                controller: _bedroomsController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(labelText: 'Bedrooms'),
+                validator: (value) =>
+                    _nonNegativeInteger(value, 'bedroom count'),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                key: const ValueKey('new-unit-bathrooms'),
+                controller: _bathroomsController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(labelText: 'Bathrooms'),
+                validator: (value) =>
+                    _nonNegativeInteger(value, 'bathroom count'),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                key: const ValueKey('new-unit-parking'),
+                controller: _parkingController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(labelText: 'Parking spaces'),
+                validator: (value) =>
+                    _nonNegativeInteger(value, 'parking count'),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                key: const ValueKey('new-unit-rent'),
+                controller: _rentController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Monthly rent (TSh)',
+                ),
+                validator: (value) {
+                  final amount = double.tryParse(
+                    (value ?? '').replaceAll(',', '').trim(),
+                  );
+                  return amount == null || amount <= 0
+                      ? 'Enter a rent amount greater than zero.'
+                      : null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                key: const ValueKey('new-unit-room-size'),
+                controller: _roomSizeController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Room size in square metres (optional)',
+                ),
+              ),
+              const SizedBox(height: 16),
+              ImageFilePickerSection(
+                files: _imageFiles,
+                onChanged: (files) => setState(() => _imageFiles = files),
+                disabled: _saving,
+                pickImages: widget.pickImages,
+                label: 'Unit images',
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(_error!, style: const TextStyle(color: Colors.red)),
+              ],
             ],
-          ],
+          ),
         ),
       ),
       bottomNavigationBar: SafeArea(

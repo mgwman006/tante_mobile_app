@@ -22,12 +22,19 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
   bool _bookingSubmitting = false;
   String? _profileError;
   int _currentImage = 0;
+  final PageController _galleryController = PageController();
 
   @override
   void initState() {
     super.initState();
     _api = widget.api ?? TanteApi();
     _unitFuture = _api.getUnitDetails(widget.unitId);
+  }
+
+  @override
+  void dispose() {
+    _galleryController.dispose();
+    super.dispose();
   }
 
   void _reload() {
@@ -581,7 +588,8 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
   }
 
   Widget _buildGallery(RentalUnitDetails unit) {
-    if (unit.images.isEmpty) {
+    final images = unit.orderedImages;
+    if (images.isEmpty) {
       return Container(
         height: 230,
         decoration: BoxDecoration(
@@ -603,7 +611,7 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Unit ${unit.unitNumber}',
+                'No images available for Unit ${unit.unitNumber}',
                 style: const TextStyle(
                   color: TanteColors.navy,
                   fontWeight: FontWeight.w700,
@@ -615,55 +623,219 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
       );
     }
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
-      child: SizedBox(
-        height: 260,
-        child: Stack(
-          fit: StackFit.expand,
+    final activeIndex = _currentImage.clamp(0, images.length - 1);
+    final selectedImage = images[activeIndex];
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            PageView.builder(
-              itemCount: unit.images.length,
-              onPageChanged: (index) => setState(() => _currentImage = index),
-              itemBuilder: (context, index) => Image.network(
-                unit.images[index].url,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => Container(
-                  color: const Color(0xFFE2E8F0),
-                  child: const Center(
-                    child: Icon(
-                      Icons.broken_image_outlined,
-                      color: TanteColors.mutedText,
-                      size: 44,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                height: 260,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    PageView.builder(
+                      controller: _galleryController,
+                      itemCount: images.length,
+                      onPageChanged: (index) =>
+                          setState(() => _currentImage = index),
+                      itemBuilder: (context, index) => GestureDetector(
+                        onTap: () => _openFullScreenGallery(images, index),
+                        child: Image.network(
+                          images[index].url,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              Container(
+                                color: const Color(0xFFE2E8F0),
+                                child: const Center(
+                                  child: Icon(
+                                    Icons.broken_image_outlined,
+                                    color: TanteColors.mutedText,
+                                    size: 44,
+                                  ),
+                                ),
+                              ),
+                        ),
+                      ),
                     ),
-                  ),
+                    if (images.length > 1)
+                      Positioned(
+                        right: 12,
+                        bottom: 12,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Colors.black54,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            child: Text(
+                              '${activeIndex + 1} / ${images.length}',
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
-            if (unit.images.length > 1)
-              Positioned(
-                right: 12,
-                bottom: 12,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Colors.black54,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    child: Text(
-                      '${_currentImage + 1} / ${unit.images.length}',
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                  ),
+            if (images.length > 1) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 64,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: images.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (context, index) {
+                    final isSelected = index == activeIndex;
+                    return GestureDetector(
+                      key: ValueKey('unit-gallery-thumb-$index'),
+                      onTap: () {
+                        setState(() => _currentImage = index);
+                        _galleryController.animateToPage(
+                          index,
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOut,
+                        );
+                      },
+                      child: Container(
+                        width: 72,
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isSelected
+                                ? TanteColors.green
+                                : Colors.transparent,
+                            width: 2,
+                          ),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(7),
+                          child: Image.network(
+                            images[index].url,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Container(
+                              color: const Color(0xFFE2E8F0),
+                              child: const Icon(
+                                Icons.broken_image_outlined,
+                                size: 20,
+                                color: TanteColors.mutedText,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
+            ],
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  selectedImage.primaryImage
+                      ? 'Primary photo'
+                      : 'Property photo',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                Chip(
+                  label: Text(
+                    '${images.length} photo${images.length == 1 ? '' : 's'}',
+                  ),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
           ],
         ),
       ),
+    );
+  }
+
+  Future<void> _openFullScreenGallery(
+    List<RentalUnitImage> images,
+    int initialIndex,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        var currentIndex = initialIndex;
+        return StatefulBuilder(
+          builder: (context, setDialogState) => Dialog.fullscreen(
+            backgroundColor: Colors.black,
+            child: Stack(
+              children: [
+                PageView.builder(
+                  controller: PageController(initialPage: initialIndex),
+                  itemCount: images.length,
+                  onPageChanged: (index) =>
+                      setDialogState(() => currentIndex = index),
+                  itemBuilder: (context, index) => InteractiveViewer(
+                    child: Center(
+                      child: Image.network(
+                        images[index].url,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const Icon(
+                          Icons.broken_image_outlined,
+                          color: Colors.white54,
+                          size: 56,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 16,
+                  right: 16,
+                  child: IconButton.filled(
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.black54,
+                    ),
+                    onPressed: () => Navigator.pop(dialogContext),
+                    icon: const Icon(Icons.close, color: Colors.white),
+                  ),
+                ),
+                Positioned(
+                  bottom: 24,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        child: Text(
+                          '${currentIndex + 1} / ${images.length}',
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 

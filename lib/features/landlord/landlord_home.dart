@@ -171,6 +171,7 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
           rentalProfileId: rentalProfileId,
           api: _api,
           token: widget.session.token,
+          createdByUserId: widget.session.userId,
         ),
       ),
     );
