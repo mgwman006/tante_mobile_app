@@ -6,23 +6,31 @@ import 'package:tante/services/tante_api.dart';
 
 class LoginRouteArgs {
   const LoginRouteArgs({
-    this.role = 'Landlord',
+    this.redirectRole,
+    this.redirectRoute,
+    this.redirectArguments,
     this.returnToPreviousRoute = false,
   });
 
-  final String role;
+  final String? redirectRole;
+  final String? redirectRoute;
+  final Object? redirectArguments;
   final bool returnToPreviousRoute;
 }
 
 class Login extends StatefulWidget {
   const Login({
     super.key,
-    this.initialRole = 'Landlord',
+    this.redirectRole,
+    this.redirectRoute,
+    this.redirectArguments,
     this.returnToPreviousRoute = false,
     this.api,
   });
 
-  final String initialRole;
+  final String? redirectRole;
+  final String? redirectRoute;
+  final Object? redirectArguments;
   final bool returnToPreviousRoute;
   final TanteApi? api;
 
@@ -35,7 +43,6 @@ class _LoginState extends State<Login> {
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
   late final TanteApi _api;
-  late String _role;
   bool _obscurePassword = true;
   bool _isLoading = false;
 
@@ -43,7 +50,6 @@ class _LoginState extends State<Login> {
   void initState() {
     super.initState();
     _api = widget.api ?? TanteApi();
-    _role = widget.initialRole == 'Tenant' ? 'Tenant' : 'Landlord';
   }
 
   @override
@@ -60,7 +66,7 @@ class _LoginState extends State<Login> {
       final session = await _api.signIn(
         phoneNumber: _phoneController.text,
         password: _passwordController.text,
-        role: _role,
+        role: widget.redirectRole ?? 'Tenant',
       );
       _completeLogin(session);
     } on TanteUserProfileMissingException catch (error) {
@@ -91,9 +97,25 @@ class _LoginState extends State<Login> {
     SessionScope.maybeOf(context)?.setSession(session);
     if (widget.returnToPreviousRoute) {
       Navigator.pop(context, session);
-    } else {
-      Navigator.pushReplacementNamed(context, '/home', arguments: session);
+      return;
     }
+    if (widget.redirectRoute != null) {
+      Navigator.pushReplacementNamed(
+        context,
+        widget.redirectRoute!,
+        arguments: widget.redirectArguments ?? session,
+      );
+      return;
+    }
+    if (widget.redirectRole != null) {
+      Navigator.pushReplacementNamed(context, '/home', arguments: session);
+      return;
+    }
+    Navigator.pushReplacementNamed(
+      context,
+      '/select-service',
+      arguments: session,
+    );
   }
 
   Future<void> _openRegistration() async {
@@ -186,36 +208,7 @@ class _LoginState extends State<Login> {
                       'Find, rent, and manage — all in one place.',
                       style: TextStyle(fontSize: 15, color: Color(0xFF3E5674)),
                     ),
-                    const SizedBox(height: 32),
-                    const Text(
-                      'I am signing in as',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF102F4C),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    SegmentedButton<String>(
-                      segments: const [
-                        ButtonSegment(
-                          value: 'Landlord',
-                          label: Text('Manager'),
-                          icon: Icon(Icons.apartment_rounded),
-                        ),
-                        ButtonSegment(
-                          value: 'Tenant',
-                          label: Text('Tenant'),
-                          icon: Icon(Icons.key_rounded),
-                        ),
-                      ],
-                      selected: {_role},
-                      onSelectionChanged: _isLoading
-                          ? null
-                          : (selection) =>
-                                setState(() => _role = selection.first),
-                      showSelectedIcon: false,
-                    ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 28),
                     TextFormField(
                       controller: _phoneController,
                       keyboardType: TextInputType.phone,
@@ -282,26 +275,13 @@ class _LoginState extends State<Login> {
                               width: 22,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : Text(
-                              'Log in as ${_role == 'Tenant' ? 'Tenant' : 'Manager'}',
-                            ),
+                          : const Text('Log in'),
                     ),
                     const SizedBox(height: 20),
                     Center(
                       child: TextButton(
                         onPressed: _isLoading ? null : _openRegistration,
                         child: const Text('New to Tante? Create an account'),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    const Center(
-                      child: Text(
-                        'Your role determines which property tools you see.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF3E5674),
-                        ),
                       ),
                     ),
                     const SizedBox(height: 12),

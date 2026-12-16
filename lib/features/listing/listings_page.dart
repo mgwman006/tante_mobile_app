@@ -147,7 +147,7 @@ class _ListingsPageState extends State<ListingsPage> {
                 onPressed: () => Navigator.pushNamed(
                   context,
                   '/login',
-                  arguments: const LoginRouteArgs(role: 'Tenant'),
+                  arguments: const LoginRouteArgs(),
                 ),
                 icon: const Icon(Icons.login_rounded),
               );

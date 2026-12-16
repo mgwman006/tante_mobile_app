@@ -66,10 +66,7 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
     final session = await Navigator.pushNamed<AuthSession>(
       context,
       '/login',
-      arguments: const LoginRouteArgs(
-        role: 'Tenant',
-        returnToPreviousRoute: true,
-      ),
+      arguments: const LoginRouteArgs(returnToPreviousRoute: true),
     );
     if (!mounted || session == null) return;
     setState(() {

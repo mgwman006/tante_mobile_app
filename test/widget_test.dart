@@ -1954,7 +1954,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome to Tante'), findsOneWidget);
-    expect(find.text('Log in as Tenant'), findsOneWidget);
+    expect(find.text('Log in'), findsOneWidget);
+    expect(find.text('I am signing in as'), findsNothing);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.text('Find a property'), findsOneWidget);
@@ -1998,7 +1999,7 @@ void main() {
     await tester.tap(find.byTooltip('Login'));
     await tester.pumpAndSettle();
     expect(find.text('Welcome to Tante'), findsOneWidget);
-    expect(find.text('Log in as Tenant'), findsOneWidget);
+    expect(find.text('Log in'), findsOneWidget);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.text('Search homes'), findsOneWidget);
@@ -2377,8 +2378,12 @@ void main() {
       '+255712345678',
     );
     await tester.enterText(find.bySemanticsLabel('Password'), 'password');
-    await tester.ensureVisible(find.text('Log in as Tenant'));
-    await tester.tap(find.text('Log in as Tenant'));
+    await tester.ensureVisible(find.text('Log in'));
+    await tester.tap(find.text('Log in'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Choose a service'), findsOneWidget);
+    await tester.tap(find.text('Tenant'));
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome home, Jordan'), findsOneWidget);
@@ -2426,7 +2431,7 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
-        home: Login(api: api),
+        home: Login(api: api, redirectRole: 'Landlord'),
         onGenerateRoute: (settings) {
           if (settings.name != '/complete-user-profile') return null;
           final args = settings.arguments! as CompleteUserProfileRouteArgs;
@@ -2454,8 +2459,8 @@ void main() {
       '0712345678',
     );
     await tester.enterText(find.bySemanticsLabel('Password'), 'password');
-    await tester.ensureVisible(find.text('Log in as Manager'));
-    await tester.tap(find.text('Log in as Manager'));
+    await tester.ensureVisible(find.text('Log in'));
+    await tester.tap(find.text('Log in'));
     await tester.pumpAndSettle();
 
     expect(find.text('How can we address you?'), findsOneWidget);
@@ -2523,7 +2528,7 @@ void main() {
       'phoneNumber': '0712345678',
       'passWord': 'password',
     });
-    expect(find.text('Log in as Tenant'), findsOneWidget);
+    expect(find.text('Log in'), findsOneWidget);
     expect(
       tester
           .widget<TextFormField>(find.byType(TextFormField).first)
@@ -2547,7 +2552,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome to Tante'), findsOneWidget);
-    expect(find.text('Log in as Manager'), findsOneWidget);
+    expect(find.text('Log in'), findsOneWidget);
   });
 
   testWidgets('property search opens the rental listings screen', (
@@ -3429,8 +3434,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).first, '+255712345678');
       await tester.enterText(find.byType(TextFormField).last, 'secret123');
-      await tester.ensureVisible(find.text('Log in as Tenant'));
-      await tester.tap(find.text('Log in as Tenant'));
+      await tester.ensureVisible(find.text('Log in'));
+      await tester.tap(find.text('Log in'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Choose a service'), findsOneWidget);
+      await tester.tap(find.text('Tenant'));
       await tester.pumpAndSettle();
 
       expect(find.text('Welcome home, Jordan'), findsOneWidget);
@@ -3541,8 +3550,8 @@ Future<void> _openBookingRequest(WidgetTester tester, _FakeTanteApi api) async {
     '+255712345678',
   );
   await tester.enterText(find.bySemanticsLabel('Password'), 'password');
-  await tester.ensureVisible(find.text('Log in as Tenant'));
-  await tester.tap(find.text('Log in as Tenant'));
+  await tester.ensureVisible(find.text('Log in'));
+  await tester.tap(find.text('Log in'));
   await tester.pumpAndSettle();
 
   expect(find.text('Request a viewing'), findsOneWidget);

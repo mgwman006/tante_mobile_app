@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tante/login.dart';
 import 'package:tante/services/session_scope.dart';
 import 'package:tante/tante_colors.dart';
 
@@ -13,15 +14,23 @@ class _LandingPageState extends State<LandingPage> {
   String _location = 'Dar es Salaam';
   String _unitType = '';
 
-  void _openLogin(String role) {
+  void _openLogin({String? redirectRole}) {
     final session = SessionScope.maybeOf(context)?.session;
     if (session != null) {
-      final targetSession = sessionWithRole(session, role);
-      SessionScope.maybeOf(context)?.setSession(targetSession);
-      Navigator.pushNamed(context, '/home', arguments: targetSession);
+      if (redirectRole != null) {
+        final targetSession = sessionWithRole(session, redirectRole);
+        SessionScope.maybeOf(context)?.setSession(targetSession);
+        Navigator.pushNamed(context, '/home', arguments: targetSession);
+      } else {
+        Navigator.pushNamed(context, '/select-service', arguments: session);
+      }
       return;
     }
-    Navigator.pushNamed(context, '/login', arguments: role);
+    Navigator.pushNamed(
+      context,
+      '/login',
+      arguments: LoginRouteArgs(redirectRole: redirectRole),
+    );
   }
 
   void _searchListings() {
@@ -100,7 +109,7 @@ class _LandingPageState extends State<LandingPage> {
                 );
               }
               return TextButton(
-                onPressed: () => _openLogin('Tenant'),
+                onPressed: () => _openLogin(),
                 child: const Text('Sign in'),
               );
             },
@@ -163,7 +172,7 @@ class _LandingPageState extends State<LandingPage> {
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton(
-                  onPressed: () => _openLogin('Landlord'),
+                  onPressed: () => _openLogin(redirectRole: 'Landlord'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.white,
                     side: const BorderSide(color: Colors.white70),

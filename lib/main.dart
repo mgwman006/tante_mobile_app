@@ -113,16 +113,29 @@ class _MyAppState extends State<MyApp> {
               final arguments = settings.arguments;
               final loginArgs = arguments is LoginRouteArgs
                   ? arguments
-                  : LoginRouteArgs(
-                      role: arguments == 'Tenant' ? 'Tenant' : 'Landlord',
-                    );
+                  : arguments is String
+                  ? LoginRouteArgs(
+                      redirectRole: arguments == 'Tenant'
+                          ? 'Tenant'
+                          : 'Landlord',
+                    )
+                  : const LoginRouteArgs();
               return MaterialPageRoute<AuthSession>(
                 settings: settings,
                 builder: (_) => Login(
-                  initialRole: loginArgs.role,
+                  redirectRole: loginArgs.redirectRole,
+                  redirectRoute: loginArgs.redirectRoute,
+                  redirectArguments: loginArgs.redirectArguments,
                   returnToPreviousRoute: loginArgs.returnToPreviousRoute,
                   api: api,
                 ),
+              );
+            case '/select-service':
+              final session = settings.arguments;
+              if (session is! AuthSession) return null;
+              return MaterialPageRoute<void>(
+                settings: settings,
+                builder: (_) => ServicePickerPage(session: session),
               );
             case '/register':
               final arguments = settings.arguments;

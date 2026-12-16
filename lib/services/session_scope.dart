@@ -158,3 +158,136 @@ Widget _serviceTile(
     ),
   );
 }
+
+class ServicePickerPage extends StatelessWidget {
+  const ServicePickerPage({super.key, required this.session});
+
+  final AuthSession session;
+
+  void _openService(BuildContext context, TanteService service) {
+    switch (service) {
+      case TanteService.explore:
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          '/listings',
+          (route) => false,
+        );
+      case TanteService.tenant:
+        final tenantSession = sessionWithRole(session, 'Tenant');
+        SessionScope.maybeOf(context)?.setSession(tenantSession);
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          '/home',
+          (route) => false,
+          arguments: tenantSession,
+        );
+      case TanteService.manager:
+        final managerSession = sessionWithRole(session, 'Landlord');
+        SessionScope.maybeOf(context)?.setSession(managerSession);
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          '/home',
+          (route) => false,
+          arguments: managerSession,
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'tante',
+          style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: .5),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Log out',
+            onPressed: () {
+              SessionScope.maybeOf(context)?.clear();
+              Navigator.pushNamedAndRemoveUntil(
+                context,
+                '/login',
+                (route) => false,
+              );
+            },
+            icon: const Icon(Icons.logout_rounded),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Text(
+            'Choose a service',
+            style: TextStyle(
+              fontSize: 25,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF102F4C),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Signed in as ${session.phoneNumber}. Where would you like to go?',
+            style: const TextStyle(color: Color(0xFF3E5674)),
+          ),
+          const SizedBox(height: 20),
+          _pickerCard(
+            context,
+            icon: Icons.search_rounded,
+            title: 'Explore',
+            subtitle: 'Browse available properties and book viewings',
+            onTap: () => _openService(context, TanteService.explore),
+          ),
+          _pickerCard(
+            context,
+            icon: Icons.key_rounded,
+            title: 'Tenant',
+            subtitle: 'Leases, invitations, payments, and viewings',
+            onTap: () => _openService(context, TanteService.tenant),
+          ),
+          _pickerCard(
+            context,
+            icon: Icons.apartment_rounded,
+            title: 'Manager',
+            subtitle: 'Properties, units, leases, and incoming viewings',
+            onTap: () => _openService(context, TanteService.manager),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pickerCard(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        leading: const CircleAvatar(
+          backgroundColor: Color(0xFFE7F8E7),
+          child: Icon(Icons.arrow_forward_rounded, color: Color(0xFF19A75C)),
+        ),
+        title: Row(
+          children: [
+            Icon(icon, size: 18, color: const Color(0xFF102F4C)),
+            const SizedBox(width: 8),
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          ],
+        ),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(subtitle),
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: onTap,
+      ),
+    );
+  }
+}
