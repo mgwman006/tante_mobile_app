@@ -17,7 +17,7 @@ class HomePage extends StatelessWidget {
       );
     }
     return session.role == 'Landlord'
-        ? LandlordHomePage(session: session)
+        ? LandlordHomePage(session: session, api: api)
         : TenantHomePage(session: session, api: api);
   }
 }

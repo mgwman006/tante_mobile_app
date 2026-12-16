@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tante/services/session_scope.dart';
 import 'package:tante/services/tante_api.dart';
 
 import 'dialogs/create_rental_profile_dialog.dart';
@@ -192,7 +193,16 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
   }
 
   void _logOut() {
+    SessionScope.maybeOf(context)?.clear();
     Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+  }
+
+  void _openServiceSwitcher() {
+    showServiceSwitcher(
+      context: context,
+      session: widget.session,
+      currentService: TanteService.manager,
+    );
   }
 
   @override
@@ -247,6 +257,7 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
         profile: profile,
         fallbackPhoneNumber: widget.session.phoneNumber,
         onSwitchProfile: _switchProfile,
+        onSwitchService: _openServiceSwitcher,
         onLogout: _logOut,
       ),
     ];
@@ -285,6 +296,11 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
             ],
           ),
           actions: [
+            IconButton(
+              tooltip: 'Switch service',
+              onPressed: _openServiceSwitcher,
+              icon: const Icon(Icons.apps_rounded),
+            ),
             IconButton(
               tooltip: 'Switch rental profile',
               onPressed: _switchProfile,
@@ -336,6 +352,7 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
     profiles: _profiles,
     onSelectProfile: _loadProfileDashboard,
     onCreateProfile: _createProfile,
+    onSwitchService: _openServiceSwitcher,
     onLogout: _logOut,
   );
 

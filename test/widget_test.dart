@@ -3417,6 +3417,45 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'signed-in user can switch between Tenant, Manager, and Explore services without re-logging in',
+    (tester) async {
+      final api = _FakeTanteApi();
+      await tester.pumpWidget(MyApp(api: api));
+
+      // Sign in as Tenant from landing page
+      await tester.tap(find.text('Sign in'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, '+255712345678');
+      await tester.enterText(find.byType(TextFormField).last, 'secret123');
+      await tester.ensureVisible(find.text('Log in as Tenant'));
+      await tester.tap(find.text('Log in as Tenant'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Welcome home, Jordan'), findsOneWidget);
+
+      // Switch from Tenant -> Manager via AppBar switcher
+      await tester.tap(find.byTooltip('Switch service'));
+      await tester.pumpAndSettle();
+      expect(find.text('Switch service'), findsOneWidget);
+      await tester.tap(find.text('Manager'));
+      await tester.pumpAndSettle();
+
+      // Now in Manager dashboard (rental profile picker)
+      expect(find.text('Choose a rental profile'), findsOneWidget);
+
+      // Switch from Manager -> Explore via AppBar switcher
+      await tester.tap(find.byTooltip('Switch service'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Explore'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Homes for rent'), findsOneWidget);
+      expect(find.byTooltip('Switch service'), findsOneWidget);
+      expect(find.byTooltip('Login'), findsNothing);
+    },
+  );
 }
 
 Future<void> _enterPropertyText(

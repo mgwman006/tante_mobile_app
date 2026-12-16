@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../login.dart';
+import '../../services/session_scope.dart';
 import '../../services/tante_api.dart';
 import '../../tante_colors.dart';
 
@@ -29,6 +30,20 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
     super.initState();
     _api = widget.api ?? TanteApi();
     _unitFuture = _api.getUnitDetails(widget.unitId);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final globalSession = SessionScope.maybeOf(context)?.session;
+    if (_session == null && globalSession != null) {
+      _session = globalSession;
+      _unitFuture.then((unit) {
+        if (mounted && _rentalProfile == null && !_profileLoading) {
+          _loadRentalProfile(unit, globalSession);
+        }
+      }, onError: (_) {});
+    }
   }
 
   @override

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:tante/features/auth/complete_user_profile_page.dart';
 import 'package:tante/features/auth/create_account_page.dart';
+import 'package:tante/services/session_scope.dart';
 import 'package:tante/services/tante_api.dart';
 
 class LoginRouteArgs {
@@ -87,6 +88,7 @@ class _LoginState extends State<Login> {
 
   void _completeLogin(AuthSession session) {
     if (!mounted) return;
+    SessionScope.maybeOf(context)?.setSession(session);
     if (widget.returnToPreviousRoute) {
       Navigator.pop(context, session);
     } else {

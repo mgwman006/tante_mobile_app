@@ -9,12 +9,14 @@ class LandlordAccountPage extends StatelessWidget {
     required this.profile,
     required this.fallbackPhoneNumber,
     required this.onSwitchProfile,
+    this.onSwitchService,
     required this.onLogout,
   });
 
   final Map<String, dynamic> profile;
   final String fallbackPhoneNumber;
   final VoidCallback onSwitchProfile;
+  final VoidCallback? onSwitchService;
   final VoidCallback onLogout;
 
   @override
@@ -46,6 +48,14 @@ class LandlordAccountPage extends StatelessWidget {
           icon: const Icon(Icons.swap_horiz_rounded),
           label: const Text('Switch rental profile'),
         ),
+        if (onSwitchService != null) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: onSwitchService,
+            icon: const Icon(Icons.apps_rounded),
+            label: const Text('Switch service'),
+          ),
+        ],
         const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: onLogout,

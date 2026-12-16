@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../login.dart';
+import '../../services/session_scope.dart';
 import '../../services/tante_api.dart';
 import '../../tante_colors.dart';
 
@@ -127,14 +128,30 @@ class _ListingsPageState extends State<ListingsPage> {
             ),
             icon: const Icon(Icons.home_outlined),
           ),
-          IconButton(
-            tooltip: 'Login',
-            onPressed: () => Navigator.pushNamed(
-              context,
-              '/login',
-              arguments: const LoginRouteArgs(role: 'Tenant'),
-            ),
-            icon: const Icon(Icons.login_rounded),
+          Builder(
+            builder: (context) {
+              final session = SessionScope.maybeOf(context)?.session;
+              if (session != null) {
+                return IconButton(
+                  tooltip: 'Switch service',
+                  onPressed: () => showServiceSwitcher(
+                    context: context,
+                    session: session,
+                    currentService: TanteService.explore,
+                  ),
+                  icon: const Icon(Icons.apps_rounded),
+                );
+              }
+              return IconButton(
+                tooltip: 'Login',
+                onPressed: () => Navigator.pushNamed(
+                  context,
+                  '/login',
+                  arguments: const LoginRouteArgs(role: 'Tenant'),
+                ),
+                icon: const Icon(Icons.login_rounded),
+              );
+            },
           ),
         ],
       ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tante/services/session_scope.dart';
 import 'package:tante/tante_colors.dart';
 
 class LandingPage extends StatefulWidget {
@@ -13,6 +14,13 @@ class _LandingPageState extends State<LandingPage> {
   String _unitType = '';
 
   void _openLogin(String role) {
+    final session = SessionScope.maybeOf(context)?.session;
+    if (session != null) {
+      final targetSession = sessionWithRole(session, role);
+      SessionScope.maybeOf(context)?.setSession(targetSession);
+      Navigator.pushNamed(context, '/home', arguments: targetSession);
+      return;
+    }
     Navigator.pushNamed(context, '/login', arguments: role);
   }
 
@@ -77,9 +85,25 @@ class _LandingPageState extends State<LandingPage> {
             ),
           ),
           const Spacer(),
-          TextButton(
-            onPressed: () => _openLogin('Tenant'),
-            child: const Text('Sign in'),
+          Builder(
+            builder: (context) {
+              final session = SessionScope.maybeOf(context)?.session;
+              if (session != null) {
+                return TextButton.icon(
+                  onPressed: () => showServiceSwitcher(
+                    context: context,
+                    session: session,
+                    currentService: TanteService.explore,
+                  ),
+                  icon: const Icon(Icons.apps_rounded, size: 18),
+                  label: const Text('Switch service'),
+                );
+              }
+              return TextButton(
+                onPressed: () => _openLogin('Tenant'),
+                child: const Text('Sign in'),
+              );
+            },
           ),
         ],
       ),

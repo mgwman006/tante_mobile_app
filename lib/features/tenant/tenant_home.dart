@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'tenant_invitations_page.dart';
 import 'tenant_lease_details_page.dart';
 import 'tenant_viewings_page.dart';
+import 'package:tante/services/session_scope.dart';
 import 'package:tante/services/tante_api.dart';
 
 class TenantHomePage extends StatefulWidget {
@@ -284,6 +285,15 @@ class _TenantHomePageState extends State<TenantHomePage> {
           ),
           actions: [
             IconButton(
+              tooltip: 'Switch service',
+              onPressed: () => showServiceSwitcher(
+                context: context,
+                session: widget.session,
+                currentService: TanteService.tenant,
+              ),
+              icon: const Icon(Icons.apps_rounded),
+            ),
+            IconButton(
               tooltip: 'Refresh',
               onPressed: _load,
               icon: const Icon(Icons.refresh_rounded),
@@ -498,11 +508,24 @@ class _TenantHomePageState extends State<TenantHomePage> {
         widget.session.phoneNumber,
       ),
       OutlinedButton.icon(
-        onPressed: () => Navigator.pushNamedAndRemoveUntil(
-          context,
-          '/login',
-          (route) => false,
+        onPressed: () => showServiceSwitcher(
+          context: context,
+          session: widget.session,
+          currentService: TanteService.tenant,
         ),
+        icon: const Icon(Icons.apps_rounded),
+        label: const Text('Switch service'),
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: () {
+          SessionScope.maybeOf(context)?.clear();
+          Navigator.pushNamedAndRemoveUntil(
+            context,
+            '/login',
+            (route) => false,
+          );
+        },
         icon: const Icon(Icons.logout_rounded),
         label: const Text('Log out'),
       ),

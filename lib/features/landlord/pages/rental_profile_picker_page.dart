@@ -8,18 +8,30 @@ class RentalProfilePickerPage extends StatelessWidget {
     required this.profiles,
     required this.onSelectProfile,
     required this.onCreateProfile,
+    this.onSwitchService,
     required this.onLogout,
   });
 
   final List<Map<String, dynamic>> profiles;
   final ValueChanged<Map<String, dynamic>> onSelectProfile;
   final VoidCallback onCreateProfile;
+  final VoidCallback? onSwitchService;
   final VoidCallback onLogout;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Choose a rental profile')),
+      appBar: AppBar(
+        title: const Text('Choose a rental profile'),
+        actions: [
+          if (onSwitchService != null)
+            IconButton(
+              tooltip: 'Switch service',
+              onPressed: onSwitchService,
+              icon: const Icon(Icons.apps_rounded),
+            ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -88,6 +100,14 @@ class RentalProfilePickerPage extends StatelessWidget {
             icon: const Icon(Icons.add_rounded),
             label: const Text('Create rental profile'),
           ),
+          if (onSwitchService != null) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: onSwitchService,
+              icon: const Icon(Icons.apps_rounded),
+              label: const Text('Switch service'),
+            ),
+          ],
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: onLogout,
