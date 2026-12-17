@@ -1285,8 +1285,22 @@ void main() {
     expect(requestUri.path, '/rent-manager/v1/tenants');
     expect(requestUri.queryParameters['userId'], '42');
     expect(authorization, startsWith('Bearer '));
-    expect(tenant['id'], 12);
-    expect(tenant['firstName'], 'Jordan');
+    expect(tenant?['id'], 12);
+    expect(tenant?['firstName'], 'Jordan');
+  });
+
+  test('tenant details API returns null on 404 without throwing', () async {
+    final api = TanteApi(
+      client: MockClient((request) async {
+        return http.Response(
+          jsonEncode({'success': false, 'message': 'Tenant not found'}),
+          404,
+        );
+      }),
+    );
+
+    final tenant = await api.getTenantDetails(42, 'test-token');
+    expect(tenant, isNull);
   });
 
   test('rental profile API loads listing agency details', () async {
@@ -3463,6 +3477,57 @@ void main() {
       expect(find.text('Homes for rent'), findsOneWidget);
       expect(find.byTooltip('Switch service'), findsOneWidget);
       expect(find.byTooltip('Login'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'tenant home opens with no leases when tenant does not exist for userId',
+    (tester) async {
+      final api = TanteApi(
+        client: MockClient((request) async {
+          if (request.url.path == '/rent-manager/v1/tenants') {
+            return http.Response(
+              jsonEncode({'success': false, 'message': 'Tenant not found'}),
+              404,
+            );
+          }
+          if (request.url.path.contains('/lease-invitations/phone/')) {
+            return http.Response(
+              jsonEncode({'success': true, 'data': []}),
+              200,
+            );
+          }
+          if (request.url.path.contains('/viewings/bookings/by-requester/')) {
+            return http.Response(
+              jsonEncode({'success': true, 'data': []}),
+              200,
+            );
+          }
+          return http.Response('Not found', 404);
+        }),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TenantHomePage(
+            api: api,
+            session: const AuthSession(
+              phoneNumber: '+255712345678',
+              token: 'test-token',
+              userId: 99,
+              role: 'Tenant',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Welcome home'), findsOneWidget);
+      expect(find.text('TZS 0'), findsOneWidget);
+
+      await tester.tap(find.text('Leases'));
+      await tester.pumpAndSettle();
+      expect(find.text('No active leases were found.'), findsOneWidget);
     },
   );
 }

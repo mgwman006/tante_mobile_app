@@ -51,13 +51,10 @@ class _TenantHomePageState extends State<TenantHomePage> {
         widget.session.userId,
         widget.session.token,
       );
-      final tenantId = _asInt(tenant['id']);
-      if (tenantId == null) {
-        throw const TanteApiException(
-          'The tenant profile is missing its account identifier.',
-        );
-      }
-      final leases = await _api.getTenantLeases(tenantId, widget.session.token);
+      final tenantId = tenant == null ? null : _asInt(tenant['id']);
+      final leases = tenantId == null
+          ? const <Map<String, dynamic>>[]
+          : await _api.getTenantLeases(tenantId, widget.session.token);
       if (!mounted) return;
       setState(() {
         _tenant = tenant;
@@ -493,44 +490,48 @@ class _TenantHomePageState extends State<TenantHomePage> {
       .toString()
       .replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (match) => ',');
 
-  Widget _accountPage() => _page(
-    title: 'Account',
-    subtitle: 'Your Tante tenant account.',
-    children: [
-      _infoCard(
-        Icons.person_outline_rounded,
-        '${_tenant?['firstName'] ?? ''} ${_tenant?['lastName'] ?? ''}'.trim(),
-        _tenant?['email']?.toString() ?? widget.session.phoneNumber,
-      ),
-      _infoCard(
-        Icons.phone_outlined,
-        'Phone number',
-        widget.session.phoneNumber,
-      ),
-      OutlinedButton.icon(
-        onPressed: () => showServiceSwitcher(
-          context: context,
-          session: widget.session,
-          currentService: TanteService.tenant,
+  Widget _accountPage() {
+    final fullName =
+        '${_tenant?['firstName'] ?? ''} ${_tenant?['lastName'] ?? ''}'.trim();
+    return _page(
+      title: 'Account',
+      subtitle: 'Your Tante tenant account.',
+      children: [
+        _infoCard(
+          Icons.person_outline_rounded,
+          fullName.isEmpty ? 'Tenant' : fullName,
+          _tenant?['email']?.toString() ?? widget.session.phoneNumber,
         ),
-        icon: const Icon(Icons.apps_rounded),
-        label: const Text('Switch service'),
-      ),
-      const SizedBox(height: 8),
-      OutlinedButton.icon(
-        onPressed: () {
-          SessionScope.maybeOf(context)?.clear();
-          Navigator.pushNamedAndRemoveUntil(
-            context,
-            '/login',
-            (route) => false,
-          );
-        },
-        icon: const Icon(Icons.logout_rounded),
-        label: const Text('Log out'),
-      ),
-    ],
-  );
+        _infoCard(
+          Icons.phone_outlined,
+          'Phone number',
+          widget.session.phoneNumber,
+        ),
+        OutlinedButton.icon(
+          onPressed: () => showServiceSwitcher(
+            context: context,
+            session: widget.session,
+            currentService: TanteService.tenant,
+          ),
+          icon: const Icon(Icons.apps_rounded),
+          label: const Text('Switch service'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () {
+            SessionScope.maybeOf(context)?.clear();
+            Navigator.pushNamedAndRemoveUntil(
+              context,
+              '/login',
+              (route) => false,
+            );
+          },
+          icon: const Icon(Icons.logout_rounded),
+          label: const Text('Log out'),
+        ),
+      ],
+    );
+  }
 
   Widget _errorState() => Center(
     child: Padding(

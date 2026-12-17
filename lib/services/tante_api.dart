@@ -1251,22 +1251,30 @@ class TanteApi {
     return result;
   }
 
-  Future<Map<String, dynamic>> getTenantDetails(
+  Future<Map<String, dynamic>?> getTenantDetails(
     int userId,
     String token,
   ) async {
-    final result = await _request(
-      'GET',
-      '$rentApiBaseUrl/v1/tenants?userId=$userId',
-      token: token,
-    );
-    if (result is Map) return Map<String, dynamic>.from(result);
-    if (result is List && result.isNotEmpty && result.first is Map) {
-      return Map<String, dynamic>.from(result.first as Map);
+    try {
+      final result = await _request(
+        'GET',
+        '$rentApiBaseUrl/v1/tenants?userId=$userId',
+        token: token,
+      );
+      if (result is Map) return Map<String, dynamic>.from(result);
+      if (result is List) {
+        if (result.isEmpty) return null;
+        if (result.first is Map) {
+          return Map<String, dynamic>.from(result.first as Map);
+        }
+      }
+      throw const TanteApiException(
+        'The rent service returned an invalid tenant profile.',
+      );
+    } on TanteApiException catch (error) {
+      if (error.statusCode == 404) return null;
+      rethrow;
     }
-    throw const TanteApiException(
-      'The rent service returned an invalid tenant profile.',
-    );
   }
 
   Future<List<Map<String, dynamic>>> getTenantLeases(
