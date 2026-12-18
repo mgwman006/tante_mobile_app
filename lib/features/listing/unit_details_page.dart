@@ -3,6 +3,7 @@ import '../../login.dart';
 import '../../services/session_scope.dart';
 import '../../services/tante_api.dart';
 import '../../tante_colors.dart';
+import '../landlord/widgets/lease_terms_editor.dart';
 
 class UnitDetailsPage extends StatefulWidget {
   const UnitDetailsPage({super.key, required this.unitId, this.api});
@@ -18,8 +19,10 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
   late final TanteApi _api;
   late Future<RentalUnitDetails> _unitFuture;
   AuthSession? _session;
-  Map<String, dynamic>? _rentalProfile;
+  List<Map<String, dynamic>> _agents = const [];
+  List<Map<String, dynamic>> _unitBookings = const [];
   bool _profileLoading = false;
+  bool _bookingsLoading = false;
   bool _bookingSubmitting = false;
   String? _profileError;
   int _currentImage = 0;
@@ -39,8 +42,8 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
     if (_session == null && globalSession != null) {
       _session = globalSession;
       _unitFuture.then((unit) {
-        if (mounted && _rentalProfile == null && !_profileLoading) {
-          _loadRentalProfile(unit, globalSession);
+        if (mounted && _agents.isEmpty && !_profileLoading) {
+          _loadAgentsAndBookings(unit, globalSession);
         }
       }, onError: (_) {});
     }
@@ -71,35 +74,77 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
     if (!mounted || session == null) return;
     setState(() {
       _session = session;
-      _rentalProfile = null;
+      _agents = const [];
+      _unitBookings = const [];
       _profileError = null;
       _profileLoading = true;
     });
-    await _loadRentalProfile(unit, session);
-    if (continueToBooking && mounted && _rentalProfile != null) {
+    await _loadAgentsAndBookings(unit, session);
+    if (continueToBooking && mounted && _agents.isNotEmpty) {
       await _showViewingRequestDialog(unit);
     }
   }
 
-  Future<void> _loadRentalProfile(
+  Future<void> _loadAgentsAndBookings(
     RentalUnitDetails unit,
     AuthSession session,
   ) async {
+    await Future.wait([
+      _loadAgents(unit, session),
+      _loadUnitBookings(unit, session),
+    ]);
+  }
+
+  Future<void> _loadAgents(RentalUnitDetails unit, AuthSession session) async {
     setState(() {
-      _rentalProfile = null;
+      _agents = const [];
       _profileError = null;
       _profileLoading = true;
     });
     try {
-      final profile = await _api.getRentalProfileDetails(
-        unit.rentalProfileId,
-        session.token,
-      );
-      if (mounted) setState(() => _rentalProfile = profile);
-    } on TanteApiException catch (error) {
-      if (mounted) setState(() => _profileError = error.message);
+      final loaded = <Map<String, dynamic>>[];
+      TanteApiException? lastError;
+      for (final agentId in unit.effectiveAgentIds) {
+        try {
+          loaded.add(
+            await _api.getRentalProfileDetails(agentId, session.token),
+          );
+        } on TanteApiException catch (error) {
+          lastError = error;
+        }
+      }
+      if (!mounted) return;
+      if (loaded.isEmpty && lastError != null) {
+        setState(() => _profileError = lastError!.message);
+      } else {
+        setState(() => _agents = loaded);
+      }
     } finally {
       if (mounted) setState(() => _profileLoading = false);
+    }
+  }
+
+  Future<void> _loadUnitBookings(
+    RentalUnitDetails unit,
+    AuthSession session,
+  ) async {
+    if (!mounted) return;
+    setState(() => _bookingsLoading = true);
+    try {
+      final allBookings = await _api.getTenantViewingBookings(
+        session.userId,
+        session.token,
+      );
+      if (!mounted) return;
+      setState(() {
+        _unitBookings = allBookings
+            .where((b) => _agentIntId(b['unitId']) == unit.id)
+            .toList();
+      });
+    } on TanteApiException {
+      // Optional section; ignore if bookings cannot be fetched.
+    } finally {
+      if (mounted) setState(() => _bookingsLoading = false);
     }
   }
 
@@ -108,146 +153,347 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
       await _signInToListing(unit, continueToBooking: true);
       return;
     }
-    if (_rentalProfile == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(_profileError ?? 'Agency details are still loading.'),
-        ),
+    if (_agents.isEmpty) {
+      await _showErrorPopup(
+        'Unable to schedule viewing',
+        _profileError ?? 'Agent details are still loading.',
       );
       return;
     }
     await _showViewingRequestDialog(unit);
   }
 
-  Future<void> _showViewingRequestDialog(RentalUnitDetails unit) async {
-    final serviceFee = _viewingServiceFee;
-    if (serviceFee == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'The viewing fee is unavailable. Please try again later.',
+  Future<void> _showErrorPopup(String title, String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(Icons.error_outline, color: Colors.red),
+        title: Text(title),
+        content: SelectableText(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('OK'),
           ),
-        ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showViewingRequestDialog(RentalUnitDetails unit) async {
+    final selectableAgents = _agents
+        .where((agent) => _agentServiceFee(agent) != null)
+        .toList();
+    if (selectableAgents.isEmpty) {
+      await _showErrorPopup(
+        'Viewing fee unavailable',
+        'The viewing fee is unavailable. Please try again later.',
       );
       return;
     }
 
+    var selectedAgent = selectableAgents.length == 1
+        ? selectableAgents.first
+        : null;
     DateTime? startTime;
     var notes = '';
+    String? dialogError;
+    final phoneNumber = _session?.phoneNumber.trim() ?? '';
     final formKey = GlobalKey<FormState>();
     final shouldSubmit = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Request a viewing'),
-          content: SingleChildScrollView(
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Request a time to see Unit ${unit.unitNumber}.'),
-                  const SizedBox(height: 8),
-                  Text('Viewing fee: ${_formatRent(serviceFee)}'),
-                  const SizedBox(height: 16),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final now = DateTime.now();
-                      final date = await showDatePicker(
-                        context: context,
-                        initialDate: startTime ?? now,
-                        firstDate: DateTime(now.year, now.month, now.day),
-                        lastDate: DateTime(now.year + 2),
-                      );
-                      if (date == null || !context.mounted) return;
-                      final time = await showTimePicker(
-                        context: context,
-                        initialTime: startTime == null
-                            ? const TimeOfDay(hour: 10, minute: 0)
-                            : TimeOfDay.fromDateTime(startTime!),
-                      );
-                      if (time == null) return;
-                      setDialogState(() {
-                        startTime = DateTime(
-                          date.year,
-                          date.month,
-                          date.day,
-                          time.hour,
-                          time.minute,
+        builder: (context, setDialogState) {
+          final fee = selectedAgent == null
+              ? null
+              : _agentServiceFee(selectedAgent!);
+          return AlertDialog(
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 24,
+            ),
+            title: const Text('Request a viewing'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: SingleChildScrollView(
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (dialogError != null) ...[
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF2F2),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFFCA5A5)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.error_outline,
+                                color: Colors.red,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  dialogError!,
+                                  style: const TextStyle(color: Colors.red),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      Text('Request a time to see Unit ${unit.unitNumber}.'),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Choose an agent',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 6),
+                      ...selectableAgents.map((agent) {
+                        final agentId = _agentIntId(agent['id']);
+                        final agentFee = _agentServiceFee(agent)!;
+                        final selectedId = selectedAgent == null
+                            ? null
+                            : _agentIntId(selectedAgent!['id']);
+                        final isSelected =
+                            agentId != null && agentId == selectedId;
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 6),
+                          child: ListTile(
+                            dense: true,
+                            leading: Icon(
+                              isSelected
+                                  ? Icons.radio_button_checked
+                                  : Icons.radio_button_off,
+                              color: isSelected
+                                  ? TanteColors.green
+                                  : TanteColors.mutedText,
+                            ),
+                            title: Text(
+                              agent['name']?.toString() ?? 'Agent',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(_formatRent(agentFee)),
+                            onTap: () => setDialogState(() {
+                              selectedAgent = agent;
+                              dialogError = null;
+                            }),
+                          ),
                         );
-                      });
-                    },
-                    icon: const Icon(Icons.calendar_month_outlined),
-                    label: Text(
-                      startTime == null
-                          ? 'Choose date and time'
-                          : _formatDateTime(startTime!),
-                    ),
+                      }),
+                      if (fee != null) ...[
+                        const SizedBox(height: 4),
+                        Text('Viewing fee: ${_formatRent(fee)}'),
+                      ],
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        initialValue: phoneNumber,
+                        readOnly: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Phone number',
+                          prefixIcon: Icon(Icons.phone_outlined),
+                        ),
+                        validator: (value) =>
+                            value == null || value.trim().isEmpty
+                            ? 'Phone number is required.'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final now = DateTime.now();
+                          final date = await showDatePicker(
+                            context: context,
+                            initialDate: startTime ?? now,
+                            firstDate: DateTime(now.year, now.month, now.day),
+                            lastDate: DateTime(now.year + 2),
+                          );
+                          if (date == null || !context.mounted) return;
+                          final time = await showTimePicker(
+                            context: context,
+                            initialTime: startTime == null
+                                ? const TimeOfDay(hour: 10, minute: 0)
+                                : TimeOfDay.fromDateTime(startTime!),
+                          );
+                          if (time == null) return;
+                          setDialogState(() {
+                            startTime = DateTime(
+                              date.year,
+                              date.month,
+                              date.day,
+                              time.hour,
+                              time.minute,
+                            );
+                            dialogError = null;
+                          });
+                        },
+                        icon: const Icon(Icons.calendar_month_outlined),
+                        label: Text(
+                          startTime == null
+                              ? 'Choose date and time'
+                              : _formatDateTime(startTime!),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        maxLength: 500,
+                        maxLines: 3,
+                        onChanged: (value) => notes = value,
+                        decoration: const InputDecoration(
+                          labelText: 'Note to the property manager (optional)',
+                          alignLabelWithHint: true,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _bookingSubmitting
+                                  ? null
+                                  : () => Navigator.pop(dialogContext, false),
+                              child: const Text('Cancel'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: _bookingSubmitting
+                                  ? null
+                                  : () {
+                                      if (selectedAgent == null) {
+                                        setDialogState(
+                                          () => dialogError =
+                                              'Choose an agent first.',
+                                        );
+                                        return;
+                                      }
+                                      if (startTime == null) {
+                                        setDialogState(
+                                          () => dialogError =
+                                              'Choose a date and time.',
+                                        );
+                                        return;
+                                      }
+                                      if (startTime!.isBefore(DateTime.now())) {
+                                        setDialogState(
+                                          () => dialogError =
+                                              'Choose a future date and time.',
+                                        );
+                                        return;
+                                      }
+                                      if (formKey.currentState!.validate()) {
+                                        Navigator.pop(dialogContext, true);
+                                      }
+                                    },
+                              child: const Text('Send request'),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_bookingsLoading || _unitBookings.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Your viewing requests',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 8),
+                        if (_bookingsLoading)
+                          const Center(
+                            child: Padding(
+                              padding: EdgeInsets.all(8),
+                              child: CircularProgressIndicator(),
+                            ),
+                          )
+                        else
+                          ..._unitBookings.map((booking) {
+                            final status =
+                                booking['status']?.toString() ?? 'PENDING';
+                            final paymentStatus =
+                                booking['paymentStatus']?.toString() ?? '';
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: Colors.grey.shade200),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    booking['reference']?.toString() ??
+                                        'Viewing request',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Time: ${_formatIsoDateTime(booking['startTime'])}',
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    children: [
+                                      _coloredStatusChip(status),
+                                      if (paymentStatus.isNotEmpty &&
+                                          paymentStatus != 'NOT_REQUIRED')
+                                        _coloredStatusChip(paymentStatus),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            );
+                          }),
+                      ],
+                    ],
                   ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    maxLength: 500,
-                    maxLines: 3,
-                    onChanged: (value) => notes = value,
-                    decoration: const InputDecoration(
-                      labelText: 'Note to the property manager (optional)',
-                      alignLabelWithHint: true,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: _bookingSubmitting
-                  ? null
-                  : () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: _bookingSubmitting
-                  ? null
-                  : () {
-                      if (startTime == null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Choose a date and time.'),
-                          ),
-                        );
-                        return;
-                      }
-                      if (startTime!.isBefore(DateTime.now())) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Choose a future date and time.'),
-                          ),
-                        );
-                        return;
-                      }
-                      if (formKey.currentState!.validate()) {
-                        Navigator.pop(dialogContext, true);
-                      }
-                    },
-              child: const Text('Send request'),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
-    if (shouldSubmit != true || startTime == null || !mounted) return;
+    final chosenAgent = selectedAgent;
+    if (shouldSubmit != true ||
+        startTime == null ||
+        chosenAgent == null ||
+        !mounted) {
+      return;
+    }
 
     final session = _session;
     if (session == null) return;
+    final chosenAgentId =
+        _agentIntId(chosenAgent['id']) ?? unit.rentalProfileId;
+    final chosenServiceFee = _agentServiceFee(chosenAgent);
+    if (chosenServiceFee == null) return;
+
     setState(() => _bookingSubmitting = true);
     try {
       final booking = await _api.createViewingBooking(
-        rentalProfileId: unit.rentalProfileId,
+        rentalProfileId: chosenAgentId,
         unitId: unit.id,
         startTime: startTime!,
         requesterUserAccountId: session.userId,
-        serviceFee: serviceFee,
+        requesterPhoneNumber: session.phoneNumber,
+        serviceFee: chosenServiceFee,
         token: session.token,
         notes: notes,
       );
@@ -262,6 +508,7 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
           ),
         ),
       );
+      await _loadUnitBookings(unit, session);
     } on TanteApiException catch (error) {
       if (mounted) {
         await showDialog<void>(
@@ -284,10 +531,20 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
     }
   }
 
-  double? get _viewingServiceFee {
-    final value = _rentalProfile?['viewingServiceFee'];
+  int? _agentIntId(Object? value) =>
+      value is num ? value.toInt() : int.tryParse(value?.toString() ?? '');
+
+  double? _agentServiceFee(Map<String, dynamic> agent) {
+    final value = agent['viewingServiceFee'];
     if (value is num) return value.toDouble();
     return value == null ? null : double.tryParse(value.toString());
+  }
+
+  String _formatIsoDateTime(Object? raw) {
+    final text = raw?.toString() ?? '';
+    final parsed = DateTime.tryParse(text);
+    if (parsed == null) return text.isEmpty ? 'Not provided' : text;
+    return _formatDateTime(parsed.toLocal());
   }
 
   String _formatDateTime(DateTime value) {
@@ -444,12 +701,13 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                Text(
-                  description == null || description.isEmpty
-                      ? 'Contact the rental manager to learn more about this home.'
-                      : description,
-                  style: const TextStyle(height: 1.5),
-                ),
+                if (description == null || description.isEmpty)
+                  const Text(
+                    'Contact the rental manager to learn more about this home.',
+                    style: TextStyle(height: 1.5),
+                  )
+                else
+                  RichHtmlContent(html: sanitizeRichHtml(description)),
               ],
             ),
           ),
@@ -499,7 +757,7 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      'Agency',
+                      'Available agents',
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ],
@@ -507,12 +765,13 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
                 const SizedBox(height: 12),
                 if (_session == null) ...[
                   Text(
-                    'This listing is managed by agency ${unit.rentalProfileId}.',
+                    'This listing is managed by ${unit.effectiveAgentIds.length} '
+                    'agent${unit.effectiveAgentIds.length == 1 ? '' : 's'}.',
                     style: const TextStyle(height: 1.5),
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'Sign in to view agency contact details and ask about this home.',
+                    'Sign in to view agent details, choose an agent, and schedule a viewing.',
                     style: TextStyle(color: TanteColors.mutedText, height: 1.5),
                   ),
                   const SizedBox(height: 12),
@@ -535,31 +794,38 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
                   TextButton(
                     onPressed: _session == null
                         ? () => _signInToListing(unit)
-                        : () => _loadRentalProfile(unit, _session!),
-                    child: const Text('Try loading agency details again'),
+                        : () => _loadAgentsAndBookings(unit, _session!),
+                    child: const Text('Try loading agent details again'),
                   ),
-                ] else if (_rentalProfile != null) ...[
-                  _detailRow(
-                    'Name',
-                    _rentalProfile!['name']?.toString() ?? 'Not provided',
-                  ),
-                  _detailRow(
-                    'Agency type',
-                    _formatLabel(_rentalProfile!['type']?.toString()),
-                  ),
-                  if (_rentalProfile!['phoneNumber'] != null)
-                    _detailRow(
-                      'Phone number',
-                      _rentalProfile!['phoneNumber'].toString(),
+                ] else if (_agents.isNotEmpty) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0F9FF),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFBAE6FD)),
                     ),
-                  if (_rentalProfile!['email'] != null)
-                    _detailRow('Email', _rentalProfile!['email'].toString()),
-                  _detailRow(
-                    'Viewing fee',
-                    _viewingServiceFee == null
-                        ? 'Currently unavailable'
-                        : _formatRent(_viewingServiceFee!),
-                    last: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${_agents.length} agent${_agents.length == 1 ? '' : 's'} available',
+                          style: const TextStyle(
+                            color: TanteColors.navy,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Choose your agent after selecting Schedule a viewing.',
+                          style: TextStyle(
+                            color: TanteColors.mutedText,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
                 const SizedBox(height: 12),
@@ -848,6 +1114,24 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
           ),
         );
       },
+    );
+  }
+
+  Widget _coloredStatusChip(String status) {
+    final color = switch (status.toUpperCase()) {
+      'PENDING' || 'AWAITING_PAYMENT' => Colors.orange,
+      'CONFIRMED' => Colors.blue,
+      'CLOSED' || 'PAID' => Colors.green,
+      'RESCHEDULED' || 'REFUNDED' => Colors.purple,
+      'REJECTED' || 'FAILED' => Colors.red,
+      _ => Colors.blueGrey,
+    };
+    return Chip(
+      label: Text(_formatLabel(status)),
+      visualDensity: VisualDensity.compact,
+      side: BorderSide(color: color.withValues(alpha: 0.3)),
+      backgroundColor: color.withValues(alpha: 0.12),
+      labelStyle: TextStyle(color: color.shade800, fontWeight: FontWeight.w600),
     );
   }
 

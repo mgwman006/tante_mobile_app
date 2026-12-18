@@ -61,11 +61,13 @@ class LandlordMetricCard extends StatelessWidget {
     required this.label,
     required this.value,
     required this.icon,
+    this.onTap,
   });
 
   final String label;
   final String value;
   final IconData icon;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -81,6 +83,8 @@ class LandlordMetricCard extends StatelessWidget {
           style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
         ),
         subtitle: Text(label),
+        trailing: onTap == null ? null : const Icon(Icons.chevron_right),
+        onTap: onTap,
       ),
     );
   }

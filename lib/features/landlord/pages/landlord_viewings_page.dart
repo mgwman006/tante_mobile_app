@@ -151,7 +151,7 @@ class _LandlordViewingsPageState extends State<LandlordViewingsPage> {
         _showMessage('Viewing booking $resultLabel.');
       }
     } on TanteApiException catch (error) {
-      if (mounted) _showMessage(error.message);
+      if (mounted) _showErrorPopup(error.message);
     } finally {
       if (mounted) {
         setState(() => _updatingBookingIds.remove(bookingId));
@@ -175,7 +175,7 @@ class _LandlordViewingsPageState extends State<LandlordViewingsPage> {
       _replaceBooking(updated);
       if (mounted) _showMessage('Viewing outcome recorded.');
     } on TanteApiException catch (error) {
-      if (mounted) _showMessage(error.message);
+      if (mounted) _showErrorPopup(error.message);
     } finally {
       if (mounted) {
         setState(() => _updatingBookingIds.remove(bookingId));
@@ -264,6 +264,24 @@ class _LandlordViewingsPageState extends State<LandlordViewingsPage> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _showErrorPopup(String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(Icons.error_outline, color: Colors.red),
+        title: const Text('Viewing update failed'),
+        content: SelectableText(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -461,7 +479,7 @@ class _BookingCard extends StatelessWidget {
                 ].join(' — '),
               ),
             const SizedBox(height: 12),
-            if (status == 'PENDING')
+            if (status == 'PENDING' || status == 'DRAFT')
               Wrap(
                 spacing: 8,
                 runSpacing: 8,

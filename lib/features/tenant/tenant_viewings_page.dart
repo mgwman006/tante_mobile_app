@@ -72,17 +72,9 @@ class TenantViewingsPage extends StatelessWidget {
                 _detail('Until', _dateTime(booking['endTime'])),
                 if (paymentStatus != 'NOT_REQUIRED') ...[
                   _detail('Viewing fee', _money(booking['serviceFee'], 'TZS')),
-                  Row(
-                    children: [
-                      const SizedBox(
-                        width: 125,
-                        child: Text(
-                          'Payment',
-                          style: TextStyle(color: Colors.black54),
-                        ),
-                      ),
-                      _statusChip(paymentStatus),
-                    ],
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: _statusChip(paymentStatus),
                   ),
                 ],
                 if (outcome != null)

@@ -99,10 +99,21 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
     try {
       final properties = await _api.getProperties(id, widget.session.token);
       final leases = await _api.getLandlordLeases(id, widget.session.token);
+      var viewingCount = 0;
+      try {
+        final viewings = await _api.getViewingBookings(
+          id,
+          widget.session.token,
+        );
+        viewingCount = viewings.length;
+      } on TanteApiException {
+        // Keep dashboard available even if viewings fail independently.
+      }
       if (!mounted) return;
       setState(() {
         _properties = properties;
         _leases = leases;
+        _viewingCount = viewingCount;
         _loadingDashboard = false;
         _tab = 0;
         _tabHistory
@@ -225,6 +236,9 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
         onOpenProperties: () => _navigateToTab(1),
         onOpenLeases: () => _navigateToTab(2),
         onOpenViewings: () => _navigateToTab(3),
+        api: _api,
+        rentalProfileId: selectedRentalProfileId,
+        token: widget.session.token,
       ),
       LandlordPropertiesPage(
         properties: _properties,

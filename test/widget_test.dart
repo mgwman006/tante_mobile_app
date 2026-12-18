@@ -23,6 +23,7 @@ import 'package:tante/features/listing/unit_details_page.dart';
 import 'package:tante/features/tenant/tenant_home.dart';
 import 'package:tante/main.dart';
 import 'package:tante/login.dart';
+import 'package:tante/services/session_scope.dart';
 import 'package:tante/services/tante_api.dart';
 
 void main() {
@@ -716,9 +717,8 @@ void main() {
     await tester.tap(find.text('Tante Rentals'));
     await tester.pumpAndSettle();
     expect(find.text('Your rental overview'), findsOneWidget);
-    await tester.drag(find.byType(ListView).first, const Offset(0, -450));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Manage leases'));
+    expect(find.text('Quick actions'), findsNothing);
+    await tester.tap(find.text('Leases').first);
     await tester.pumpAndSettle();
     expect(
       find.text('Agreements managed through Rent Manager.'),
@@ -1418,6 +1418,7 @@ void main() {
       unitId: 42,
       startTime: startTime,
       requesterUserAccountId: 12,
+      requesterPhoneNumber: '+255712345678',
       serviceFee: 15000,
       token: 'test-token',
       notes: 'Please call on arrival.',
@@ -1433,6 +1434,7 @@ void main() {
       'startTime': '2030-02-03T14:30:00',
       'endTime': '2030-02-03T16:10:00',
       'requesterUserAccountId': 12,
+      'requesterPhoneNumber': '+255712345678',
       'serviceFee': 15000,
       'notes': 'Please call on arrival.',
     });
@@ -2603,7 +2605,7 @@ void main() {
     expect(find.text('TSh 850,000 / month'), findsOneWidget);
     await tester.drag(find.byType(ListView).last, const Offset(0, -600));
     await tester.pumpAndSettle();
-    expect(find.text('Agency'), findsOneWidget);
+    expect(find.text('Available agents'), findsOneWidget);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.text('Homes for rent'), findsOneWidget);
@@ -2617,6 +2619,7 @@ void main() {
 
     expect(api.requestedUnitId, 42);
     expect(api.requestedRequesterId, 42);
+    expect(api.requestedPhoneNumber, '+255712345678');
     expect(api.requestedServiceFee, 15000);
     expect(api.requestedStartTime, isNotNull);
     expect(find.textContaining('Viewing request sent'), findsOneWidget);
@@ -2965,6 +2968,7 @@ void main() {
                   'name': 'Block A',
                   'property': {
                     'name': 'Palm View',
+                    'description': '<p>Bright <strong>corner</strong> unit</p>',
                     'location': {
                       'address': {'city': 'Dar es Salaam'},
                     },
@@ -2997,6 +3001,8 @@ void main() {
       expect(find.text('Primary photo'), findsOneWidget);
       expect(find.text('2 photos'), findsOneWidget);
       expect(find.text('1 / 2'), findsOneWidget);
+      expect(find.textContaining('<p>'), findsNothing);
+      expect(find.textContaining('<strong>'), findsNothing);
 
       await tester.tap(find.byKey(const ValueKey('unit-gallery-thumb-1')));
       await tester.pumpAndSettle();
@@ -3530,6 +3536,324 @@ void main() {
       expect(find.text('No active leases were found.'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'unit details shows linked agents for selection and user viewing requests for this unit',
+    (tester) async {
+      final api = TanteApi(
+        client: MockClient((request) async {
+          if (request.url.path == '/property-manager/v1/units/10') {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'data': {
+                  'id': 10,
+                  'unitNumber': 'B1',
+                  'rentalProfileId': 7,
+                  'agents': [7, 9],
+                  'numberOfBedrooms': 2,
+                  'numberOfBathrooms': 1,
+                  'numberParkingSpots': 1,
+                  'rentAmount': 700000,
+                  'type': 'FLAT',
+                  'status': 'AVAILABLE',
+                  'floorNumber': 1,
+                  'building': {
+                    'number': 1,
+                    'name': 'Block A',
+                    'property': {
+                      'name': 'Palm View',
+                      'location': {
+                        'address': {'city': 'Dar es Salaam'},
+                      },
+                    },
+                  },
+                  'images': [],
+                },
+              }),
+              200,
+            );
+          }
+          if (request.url.path == '/rent-manager/v1/rentalprofiles/7') {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'data': {
+                  'id': 7,
+                  'name': 'Agent Alpha',
+                  'type': 'AGENCY',
+                  'viewingServiceFee': 15000,
+                },
+              }),
+              200,
+            );
+          }
+          if (request.url.path == '/rent-manager/v1/rentalprofiles/9') {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'data': {
+                  'id': 9,
+                  'name': 'Agent Beta',
+                  'type': 'INDIVIDUAL',
+                  'viewingServiceFee': 20000,
+                },
+              }),
+              200,
+            );
+          }
+          if (request.url.path ==
+              '/rent-manager/v1/viewings/bookings/by-requester/42') {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'data': [
+                  {
+                    'id': 501,
+                    'reference': 'VB-UNIT-10',
+                    'rentalProfileId': 7,
+                    'unitId': 10,
+                    'startTime': '2030-03-01T10:00:00',
+                    'endTime': '2030-03-01T11:40:00',
+                    'requesterUserId': 42,
+                    'status': 'PENDING',
+                    'serviceFee': 15000,
+                    'paymentStatus': 'AWAITING_PAYMENT',
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          return http.Response('Not found', 404);
+        }),
+      );
+
+      final controller = SessionController()
+        ..setSession(
+          const AuthSession(
+            phoneNumber: '+255712345678',
+            token: 'test-token',
+            userId: 42,
+            role: 'Tenant',
+          ),
+        );
+
+      await tester.pumpWidget(
+        SessionScope(
+          controller: controller,
+          child: MaterialApp(home: UnitDetailsPage(unitId: 10, api: api)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.byType(ListView).last, const Offset(0, -700));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 agents available'), findsOneWidget);
+      expect(find.text('Agent Alpha'), findsNothing);
+      expect(find.text('Agent Beta'), findsNothing);
+      expect(find.text('Your viewing requests'), findsNothing);
+
+      await tester.ensureVisible(find.text('Schedule a viewing'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Schedule a viewing'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Choose an agent'), findsOneWidget);
+      expect(find.text('Agent Alpha'), findsOneWidget);
+      expect(find.text('Agent Beta'), findsOneWidget);
+      expect(find.text('Your viewing requests'), findsOneWidget);
+      expect(find.text('VB-UNIT-10'), findsOneWidget);
+      expect(find.text('Awaiting Payment'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Send request'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send request'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose an agent first.'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+    },
+  );
+
+  test(
+    'monthly rent collection summary API matches rent-manager contract',
+    () async {
+      late Uri requestUri;
+      final api = TanteApi(
+        client: MockClient((request) async {
+          requestUri = request.url;
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'totalExpectedAmount': 1200000,
+                'totalAmountPaid': 900000,
+                'totalOutstandingAmount': 300000,
+                'progressPercentage': 75,
+              },
+            }),
+            200,
+          );
+        }),
+      );
+
+      final summary = await api.getMonthlyRentCollectionSummary(
+        rentalProfileId: 7,
+        month: 12,
+        year: 2026,
+        token: 'test-token',
+      );
+      expect(
+        requestUri.path,
+        '/rent-manager/v1/leases/rental-profile/7/monthly-rent-summary',
+      );
+      expect(requestUri.queryParameters, {'month': '12', 'year': '2026'});
+      expect(summary['progressPercentage'], 75);
+    },
+  );
+
+  testWidgets(
+    'landlord overview taps metric cards directly and shows rent collection without quick actions',
+    (tester) async {
+      var openedProperties = 0;
+      var openedLeases = 0;
+      var openedViewings = 0;
+
+      final api = TanteApi(
+        client: MockClient((request) async {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'totalExpectedAmount': 1000000,
+                'totalAmountPaid': 750000,
+                'totalOutstandingAmount': 250000,
+                'progressPercentage': 75,
+              },
+            }),
+            200,
+          );
+        }),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: LandlordOverviewPage(
+              profileName: 'Tante Rentals',
+              propertyCount: 4,
+              leaseCount: 2,
+              viewingCount: 3,
+              onOpenProperties: () => openedProperties++,
+              onOpenLeases: () => openedLeases++,
+              onOpenViewings: () => openedViewings++,
+              api: api,
+              rentalProfileId: 7,
+              token: 'test-token',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Quick actions'), findsNothing);
+      expect(find.text('Rent Collection'), findsOneWidget);
+      expect(find.text('1,000,000 TZS'), findsOneWidget);
+      expect(find.text('750,000 TZS'), findsOneWidget);
+      expect(find.text('250,000 TZS'), findsOneWidget);
+      expect(find.text('75% collected'), findsOneWidget);
+
+      await tester.tap(find.text('Properties'));
+      await tester.tap(find.text('Leases'));
+      await tester.tap(find.text('Viewing bookings'));
+      expect(openedProperties, 1);
+      expect(openedLeases, 1);
+      expect(openedViewings, 1);
+    },
+  );
+
+  testWidgets('landlord can action DRAFT viewing bookings', (tester) async {
+    var rejectedBookingId = -1;
+    final api = TanteApi(
+      client: MockClient((request) async {
+        if (request.method == 'GET' &&
+            request.url.path ==
+                '/rent-manager/v1/viewings/bookings/by-rental-profile/7') {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {
+                  'id': 88,
+                  'reference': 'VB-DRAFT-88',
+                  'rentalProfileId': 7,
+                  'unitId': 10,
+                  'startTime': '2030-04-01T10:00:00',
+                  'endTime': '2030-04-01T11:40:00',
+                  'requesterUserId': 42,
+                  'status': 'DRAFT',
+                  'serviceFee': 15000,
+                  'paymentStatus': 'AWAITING_PAYMENT',
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.method == 'PATCH' &&
+            request.url.path ==
+                '/rent-manager/v1/viewings/bookings/88/reject') {
+          rejectedBookingId = 88;
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'id': 88,
+                'reference': 'VB-DRAFT-88',
+                'rentalProfileId': 7,
+                'unitId': 10,
+                'startTime': '2030-04-01T10:00:00',
+                'endTime': '2030-04-01T11:40:00',
+                'requesterUserId': 42,
+                'status': 'REJECTED',
+                'serviceFee': 15000,
+                'paymentStatus': 'AWAITING_PAYMENT',
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      }),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LandlordViewingsPage(
+            api: api,
+            rentalProfileId: 7,
+            rentalProfileName: 'Tante Rentals',
+            token: 'test-token',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Draft'), findsOneWidget);
+    expect(find.text('Approve'), findsOneWidget);
+    expect(find.text('Reject'), findsOneWidget);
+
+    await tester.tap(find.text('Reject'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reject').last);
+    await tester.pumpAndSettle();
+
+    expect(rejectedBookingId, 88);
+    expect(find.text('Rejected'), findsOneWidget);
+  });
 }
 
 Future<void> _enterPropertyText(
@@ -3620,7 +3944,7 @@ Future<void> _openBookingRequest(WidgetTester tester, _FakeTanteApi api) async {
   await tester.pumpAndSettle();
 
   expect(find.text('Request a viewing'), findsOneWidget);
-  expect(find.text('Tante Rentals'), findsOneWidget);
+  expect(find.text('Tante Rentals'), findsAtLeastNWidgets(1));
   expect(find.text('Viewing fee: TSh 15,000'), findsOneWidget);
 }
 
@@ -3652,6 +3976,7 @@ Future<void> _submitViewingRequest(WidgetTester tester) async {
 class _FakeTanteApi extends TanteApi {
   int? requestedUnitId;
   int? requestedRequesterId;
+  String? requestedPhoneNumber;
   double? requestedServiceFee;
   DateTime? requestedStartTime;
   String? bookingFailureMessage;
@@ -3704,6 +4029,21 @@ class _FakeTanteApi extends TanteApi {
     return [
       {'id': 7, 'name': 'Tante Rentals', 'type': 'BUSINESS'},
     ];
+  }
+
+  @override
+  Future<Map<String, dynamic>> getMonthlyRentCollectionSummary({
+    required int rentalProfileId,
+    required int month,
+    required int year,
+    required String token,
+  }) async {
+    return {
+      'totalExpectedAmount': 1000000,
+      'totalAmountPaid': 750000,
+      'totalOutstandingAmount': 250000,
+      'progressPercentage': 75,
+    };
   }
 
   @override
@@ -4070,6 +4410,7 @@ class _FakeTanteApi extends TanteApi {
     required int unitId,
     required DateTime startTime,
     required int requesterUserAccountId,
+    String? requesterPhoneNumber,
     required double serviceFee,
     required String token,
     String? notes,
@@ -4079,6 +4420,7 @@ class _FakeTanteApi extends TanteApi {
     }
     requestedUnitId = unitId;
     requestedRequesterId = requesterUserAccountId;
+    requestedPhoneNumber = requesterPhoneNumber;
     requestedServiceFee = serviceFee;
     requestedStartTime = startTime;
     return {'id': 8, 'reference': 'VB-test'};

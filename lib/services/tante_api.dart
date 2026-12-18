@@ -185,6 +185,7 @@ class RentalUnitDetails {
     required this.propertyDescription,
     required this.address,
     required this.images,
+    this.agents = const [],
   });
 
   final int id;
@@ -205,6 +206,16 @@ class RentalUnitDetails {
   final String? propertyDescription;
   final List<String> address;
   final List<RentalUnitImage> images;
+  final List<int> agents;
+
+  List<int> get effectiveAgentIds {
+    final ids = <int>{};
+    for (final id in agents) {
+      if (id > 0) ids.add(id);
+    }
+    if (ids.isEmpty) ids.add(rentalProfileId);
+    return ids.toList();
+  }
 
   List<RentalUnitImage> get orderedImages {
     if (images.length <= 1) return images;
@@ -258,6 +269,12 @@ class RentalUnitDetails {
         }
         return RentalUnitImage.fromJson(Map<String, dynamic>.from(image));
       }).toList(),
+      agents: (json['agents'] is List ? json['agents'] as List : const [])
+          .map(
+            (id) => id is num ? id.toInt() : int.tryParse(id?.toString() ?? ''),
+          )
+          .whereType<int>()
+          .toList(),
     );
   }
 }
@@ -711,11 +728,13 @@ class TanteApi {
     required int unitId,
     required DateTime startTime,
     required int requesterUserAccountId,
+    String? requesterPhoneNumber,
     required double serviceFee,
     required String token,
     String? notes,
   }) async {
     final endTime = startTime.add(const Duration(minutes: 100));
+    final trimmedPhone = requesterPhoneNumber?.trim();
     final result = await _request(
       'POST',
       '$rentApiBaseUrl/v1/viewings/bookings',
@@ -726,6 +745,8 @@ class TanteApi {
         'startTime': _formatLocalDateTime(startTime),
         'endTime': _formatLocalDateTime(endTime),
         'requesterUserAccountId': requesterUserAccountId,
+        if (trimmedPhone != null && trimmedPhone.isNotEmpty)
+          'requesterPhoneNumber': trimmedPhone,
         'serviceFee': serviceFee,
         if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
       },
@@ -1004,6 +1025,25 @@ class TanteApi {
       token: token,
     );
     return _maps(result);
+  }
+
+  Future<Map<String, dynamic>> getMonthlyRentCollectionSummary({
+    required int rentalProfileId,
+    required int month,
+    required int year,
+    required String token,
+  }) async {
+    final result = await _request(
+      'GET',
+      '$rentApiBaseUrl/v1/leases/rental-profile/$rentalProfileId/monthly-rent-summary?month=$month&year=$year',
+      token: token,
+    );
+    if (result is! Map) {
+      throw const TanteApiException(
+        'The rent service returned an invalid monthly rent summary.',
+      );
+    }
+    return Map<String, dynamic>.from(result);
   }
 
   Future<Map<String, dynamic>> createLandlordLease({
