@@ -135,40 +135,40 @@ class _ListingsPageState extends State<ListingsPage> {
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
-          IconButton(
-            tooltip: 'Home',
-            onPressed: () => Navigator.pushNamedAndRemoveUntil<void>(
-              context,
-              '/',
-              (route) => false,
-            ),
-            icon: const Icon(Icons.home_outlined),
-          ),
           Builder(
             builder: (context) {
               final session = SessionScope.maybeOf(context)?.session;
-              if (session != null) {
-                return IconButton(
-                  tooltip: 'Switch service',
-                  onPressed: () => showServiceSwitcher(
-                    context: context,
-                    session: session,
-                    currentService: TanteService.explore,
-                  ),
-                  icon: const Icon(Icons.apps_rounded),
-                );
-              }
               return IconButton(
-                tooltip: 'Login',
-                onPressed: () => Navigator.pushNamed(
-                  context,
-                  '/login',
-                  arguments: const LoginRouteArgs(),
-                ),
-                icon: const Icon(Icons.login_rounded),
+                tooltip: 'Switch service',
+                onPressed: () {
+                  if (session != null) {
+                    showServiceSwitcher(
+                      context: context,
+                      session: session,
+                      currentService: TanteService.explore,
+                    );
+                  } else {
+                    Navigator.pushNamed(
+                      context,
+                      '/login',
+                      arguments: const LoginRouteArgs(),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.apps_rounded),
               );
             },
           ),
+          if (SessionScope.maybeOf(context)?.session == null)
+            IconButton(
+              tooltip: 'Login',
+              onPressed: () => Navigator.pushNamed(
+                context,
+                '/login',
+                arguments: const LoginRouteArgs(),
+              ),
+              icon: const Icon(Icons.login_rounded),
+            ),
         ],
       ),
       body: ListView(
@@ -386,13 +386,20 @@ class _ListingsPageState extends State<ListingsPage> {
             Row(
               children: [
                 Expanded(
+                  flex: 1,
                   child: OutlinedButton(
                     onPressed: _isLoading ? null : _clearFilters,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 52),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      textStyle: const TextStyle(fontSize: 12),
+                    ),
                     child: const Text('Clear filters'),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
+                  flex: 2,
                   child: FilledButton.icon(
                     onPressed: _isLoading ? null : _applyFilters,
                     icon: const Icon(Icons.search_rounded),
