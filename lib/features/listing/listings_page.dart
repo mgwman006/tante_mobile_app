@@ -201,6 +201,13 @@ class _ListingsPageState extends State<ListingsPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
         children: [
+          Text(
+            'Homes for rent',
+            style: Theme.of(
+              context,
+            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 10),
           _buildFilters(),
           const SizedBox(height: 18),
           if (_isLoading)

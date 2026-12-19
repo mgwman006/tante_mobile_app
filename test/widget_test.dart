@@ -2357,7 +2357,7 @@ void main() {
     await tester.pumpWidget(MyApp(api: _FakeTanteApi()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Homes for rent'), findsNothing);
+    expect(find.text('Homes for rent'), findsOneWidget);
     expect(find.text('1 place to explore'), findsNothing);
     expect(find.text('Find your next place.'), findsNothing);
     expect(find.text('Find a property'), findsNothing);
@@ -2479,7 +2479,7 @@ void main() {
     expect(find.text('I am signing in as'), findsNothing);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    expect(find.text('Homes for rent'), findsNothing);
+    expect(find.text('Homes for rent'), findsOneWidget);
   });
 
   testWidgets('tenant login can leave sign-in and browse property listings', (
@@ -2505,7 +2505,7 @@ void main() {
     await tester.tap(find.byTooltip('Home'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Homes for rent'), findsNothing);
+    expect(find.text('Homes for rent'), findsOneWidget);
     expect(find.text('Welcome to Tante'), findsNothing);
   });
 
@@ -3491,7 +3491,7 @@ void main() {
     await tester.pumpWidget(MyApp(api: _FakeTanteApi()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Homes for rent'), findsNothing);
+    expect(find.text('Homes for rent'), findsOneWidget);
     expect(find.text('1 place to explore'), findsNothing);
   });
 
@@ -3520,7 +3520,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).first, const Offset(0, 1000));
     await tester.pumpAndSettle();
-    expect(find.text('Homes for rent'), findsNothing);
+    expect(find.text('Homes for rent'), findsOneWidget);
     expect(find.text('1 place to explore'), findsNothing);
   });
 
@@ -4396,7 +4396,7 @@ void main() {
       await tester.tap(find.text('Explore'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Homes for rent'), findsNothing);
+      expect(find.text('Homes for rent'), findsOneWidget);
       expect(find.byTooltip('Switch service'), findsOneWidget);
       expect(find.byTooltip('Login'), findsNothing);
     },
