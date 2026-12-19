@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tante/features/landlord/dialogs/create_building_dialog.dart';
 import 'package:tante/services/tante_api.dart';
 
 import 'create_unit_page.dart';
@@ -109,82 +110,12 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     });
   }
 
-  Future<void> _addBuilding() async {
+  Future<void> _addBuilding(int existingBuildingCount) async {
     if (_creatingBuilding) return;
-    final formKey = GlobalKey<FormState>();
-    var name = '';
-    var number = _addedBuildings.length + 1;
-    var floors = 0;
-    final values = await showDialog<Map<String, Object?>>(
+    final values = await showDialog<BuildingFormValues>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Add building or block'),
-        content: Form(
-          key: formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  decoration: const InputDecoration(
-                    labelText: 'Building or block name',
-                  ),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Enter a building name.'
-                      : null,
-                  onSaved: (value) => name = value?.trim() ?? '',
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  initialValue: '$number',
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Number'),
-                  validator: (value) {
-                    final number = int.tryParse(value?.trim() ?? '');
-                    return number == null || number < 1
-                        ? 'Enter a valid building number.'
-                        : null;
-                  },
-                  onSaved: (value) => number = int.parse(value!.trim()),
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  initialValue: '$floors',
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Floors above ground',
-                  ),
-                  validator: (value) {
-                    final floors = int.tryParse(value?.trim() ?? '');
-                    return floors == null || floors < 0
-                        ? 'Enter a valid floor count.'
-                        : null;
-                  },
-                  onSaved: (value) => floors = int.parse(value!.trim()),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (!formKey.currentState!.validate()) return;
-              formKey.currentState!.save();
-              Navigator.pop(dialogContext, {
-                'name': name,
-                'number': number,
-                'floors': floors,
-              });
-            },
-            child: const Text('Add building'),
-          ),
-        ],
-      ),
+      builder: (_) =>
+          CreateBuildingDialog(initialNumber: existingBuildingCount + 1),
     );
     if (!mounted || values == null) return;
 
@@ -193,9 +124,10 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       final building = await widget.api.createBuilding(
         propertyId: widget.propertyId,
         token: widget.token,
-        name: values['name']! as String,
-        number: values['number']! as int,
-        numberOfFloors: values['floors']! as int,
+        name: values.name,
+        number: values.number,
+        numberOfFloors: values.numberOfFloors,
+        description: values.description,
         createdByUserId: widget.createdByUserId,
       );
       if (!mounted) return;
@@ -438,7 +370,9 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                   const Text('Add a building or block before adding a unit.'),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
-                    onPressed: _creatingBuilding ? null : _addBuilding,
+                    onPressed: _creatingBuilding
+                        ? null
+                        : () => _addBuilding(buildings.length),
                     icon: const Icon(Icons.add_rounded),
                     label: const Text('Add building or block'),
                   ),
@@ -451,7 +385,9 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
           Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton.icon(
-              onPressed: _creatingBuilding ? null : _addBuilding,
+              onPressed: _creatingBuilding
+                  ? null
+                  : () => _addBuilding(buildings.length),
               icon: const Icon(Icons.add_rounded),
               label: const Text('Add building or block'),
             ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tante/features/landlord/dialogs/create_building_dialog.dart';
 import 'package:tante/features/landlord/dialogs/create_rental_profile_dialog.dart';
 import 'package:tante/features/landlord/pages/create_property_page.dart';
 import 'package:tante/features/landlord/pages/create_unit_page.dart';
@@ -288,81 +289,10 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
 
   Future<void> _addBuilding() async {
     if (_creatingBuilding) return;
-    final formKey = GlobalKey<FormState>();
-    var name = '';
-    var number = _buildings.length + 1;
-    var floors = 0;
-    final values = await showDialog<Map<String, Object?>>(
+    final values = await showDialog<BuildingFormValues>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Add building or block'),
-        content: Form(
-          key: formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Building or block name',
-                  ),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Enter a building name.'
-                      : null,
-                  onSaved: (value) => name = value?.trim() ?? '',
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  initialValue: '$number',
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Number'),
-                  validator: (value) {
-                    final parsed = int.tryParse(value?.trim() ?? '');
-                    return parsed == null || parsed < 1
-                        ? 'Enter a valid building number.'
-                        : null;
-                  },
-                  onSaved: (value) => number = int.parse(value!.trim()),
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  initialValue: '$floors',
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Floors above ground',
-                  ),
-                  validator: (value) {
-                    final parsed = int.tryParse(value?.trim() ?? '');
-                    return parsed == null || parsed < 0
-                        ? 'Enter a valid floor count.'
-                        : null;
-                  },
-                  onSaved: (value) => floors = int.parse(value!.trim()),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (!formKey.currentState!.validate()) return;
-              formKey.currentState!.save();
-              Navigator.pop(dialogContext, {
-                'name': name,
-                'number': number,
-                'floors': floors,
-              });
-            },
-            child: const Text('Add building'),
-          ),
-        ],
-      ),
+      builder: (_) =>
+          CreateBuildingDialog(initialNumber: _buildings.length + 1),
     );
     if (!mounted || values == null) return;
     final propertyId = rentalProfileIdFrom(_property?['id']);
@@ -378,9 +308,10 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
       final created = await widget.api.createBuilding(
         propertyId: propertyId,
         token: widget.session.token,
-        name: values['name']! as String,
-        number: values['number']! as int,
-        numberOfFloors: values['floors']! as int,
+        name: values.name,
+        number: values.number,
+        numberOfFloors: values.numberOfFloors,
+        description: values.description,
         createdByUserId: widget.session.userId,
       );
       final refreshed = await widget.api.getPropertyDetails(
@@ -662,18 +593,51 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
           ..._buildings.map((building) {
             final selected = _building?['id'] == building['id'];
             return Card(
-              child: ListTile(
-                leading: const CircleAvatar(child: Icon(Icons.domain_rounded)),
-                title: Text(building['name']?.toString() ?? 'Building'),
-                subtitle: Text(
-                  _numberOfFloors(building) == 0
-                      ? 'Ground floor only'
-                      : '${_numberOfFloors(building)} floor(s) above ground',
-                ),
-                trailing: selected
-                    ? const Icon(Icons.check_circle, color: Colors.green)
-                    : const Icon(Icons.chevron_right),
-                onTap: () => _selectBuilding(building),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    leading: const CircleAvatar(
+                      child: Icon(Icons.domain_rounded),
+                    ),
+                    title: Text(building['name']?.toString() ?? 'Building'),
+                    subtitle: Text(
+                      _numberOfFloors(building) == 0
+                          ? 'Ground floor only'
+                          : '${_numberOfFloors(building)} floor(s) above ground',
+                    ),
+                    trailing: selected
+                        ? const Icon(Icons.check_circle, color: Colors.green)
+                        : const Icon(Icons.chevron_right),
+                    onTap: () => _selectBuilding(building),
+                  ),
+                  if (selected && _numberOfFloors(building) > 0)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      child: DropdownButtonFormField<int>(
+                        key: ValueKey('wizard-floor-${building['id']}'),
+                        initialValue: _floorNumber,
+                        decoration: const InputDecoration(
+                          labelText: 'Select floor',
+                          helperText:
+                              'Choose the floor where this rental unit is located.',
+                        ),
+                        items: List.generate(
+                          _numberOfFloors(building) + 1,
+                          (floor) => DropdownMenuItem(
+                            value: floor,
+                            child: Text(
+                              floor == 0 ? 'Ground floor' : 'Floor $floor',
+                            ),
+                          ),
+                        ),
+                        onChanged: (value) => setState(() {
+                          _floorNumber = value;
+                          _error = null;
+                        }),
+                      ),
+                    ),
+                ],
               ),
             );
           }),
@@ -687,28 +651,6 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
               : const Icon(Icons.add_rounded),
           label: const Text('Add building or block'),
         ),
-        if (_building != null && _numberOfFloors(_building!) > 0) ...[
-          const SizedBox(height: 16),
-          DropdownButtonFormField<int>(
-            key: ValueKey('wizard-floor-${_building!['id']}'),
-            initialValue: _floorNumber,
-            decoration: const InputDecoration(
-              labelText: 'Select floor',
-              helperText: 'Choose the floor where this rental unit is located.',
-            ),
-            items: List.generate(
-              _numberOfFloors(_building!) + 1,
-              (floor) => DropdownMenuItem(
-                value: floor,
-                child: Text(floor == 0 ? 'Ground floor' : 'Floor $floor'),
-              ),
-            ),
-            onChanged: (value) => setState(() {
-              _floorNumber = value;
-              _error = null;
-            }),
-          ),
-        ],
       ],
     );
   }

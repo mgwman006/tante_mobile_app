@@ -1095,13 +1095,55 @@ void main() {
     await tester.tap(find.text('Add building or block').first);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'New Block');
-    await tester.tap(find.text('Add building'));
+    await tester.enterText(
+      find.byType(TextFormField).at(3),
+      'Property entrance',
+    );
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(FilledButton, 'Add building or block'),
+      ),
+    );
     await tester.pumpAndSettle();
 
+    expect(api.createdBuildingDescription, 'Property entrance');
     expect(api.createdPropertyIdForBuilding, 5);
     expect(api.createdBuildingName, 'New Block');
     expect(find.text('New Block'), findsOneWidget);
     expect(find.text('Add unit'), findsOneWidget);
+  });
+
+  testWidgets('building form numbers follow existing property buildings', (
+    tester,
+  ) async {
+    final api = _RentalUnitFlowApi();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PropertyDetailsPage(
+          propertyId: 5,
+          rentalProfileId: 7,
+          api: api,
+          token: 'test-token',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Add building or block'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add building or block'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextFormField>(find.byType(TextFormField).at(1))
+          .initialValue,
+      '2',
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(api.createdPropertyIdForBuilding, isNull);
   });
 
   test('create unit API sends the backend contract', () async {
@@ -1357,6 +1399,7 @@ void main() {
       number: 1,
       numberOfFloors: 3,
       createdByUserId: 42,
+      description: '  Corner block  ',
     );
 
     expect(request.method, 'POST');
@@ -1366,6 +1409,7 @@ void main() {
       'number': 1,
       'numberOfFloors': 3,
       'createdByUserId': 42,
+      'description': 'Corner block',
     });
     expect(building['id'], 8);
   });
@@ -2771,16 +2815,108 @@ void main() {
     await tester.tap(find.text('Add building or block'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'New Block');
-    await tester.tap(find.text('Add building'));
+    await tester.enterText(find.byType(TextFormField).at(1), '4');
+    await tester.enterText(find.byType(TextFormField).at(2), '2');
+    await tester.enterText(find.byType(TextFormField).at(3), ' Corner block ');
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(FilledButton, 'Add building or block'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(api.createdPropertyIdForBuilding, 5);
     expect(api.createdBuildingName, 'New Block');
+    expect(api.createdBuildingNumber, 4);
+    expect(api.createdBuildingFloors, 2);
+    expect(api.createdBuildingDescription, 'Corner block');
     expect(find.text('Step 2 of 3 · Choose building'), findsOneWidget);
     expect(find.text('New Block'), findsOneWidget);
+    await tester.tap(find.byType(DropdownButtonFormField<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ground floor').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('new-unit-number')), findsOneWidget);
+  });
+
+  testWidgets('floor selector belongs only to the selected building', (
+    tester,
+  ) async {
+    final api = _RentalUnitFlowApi()
+      ..extraBuildings = [
+        {'id': 10, 'name': 'Block B', 'numberOfFloors': 2, 'units': []},
+        {'id': 11, 'name': 'Ground block', 'numberOfFloors': 0, 'units': []},
+      ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CreateRentalUnitFlowPage(
+          session: const AuthSession(
+            phoneNumber: '+255712345678',
+            token: 'test-token',
+            userId: 42,
+            role: 'Landlord',
+          ),
+          api: api,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search properties'),
+      'Green',
+    );
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Green Court'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DropdownButtonFormField<int>), findsNothing);
+
+    Finder cardFor(String name) =>
+        find.ancestor(of: find.text(name), matching: find.byType(Card));
+    final floor = find.byType(DropdownButtonFormField<int>);
+    await tester.tap(find.text('Block A'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: cardFor('Block A'), matching: floor),
+      findsOneWidget,
+    );
+    await tester.tap(floor);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Floor 2').last);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Block B'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Block B'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: cardFor('Block A'), matching: floor),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: cardFor('Block B'), matching: floor),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<DropdownButtonFormField<int>>(floor).initialValue,
+      isNull,
+    );
+    final continueButton = find.widgetWithText(FilledButton, 'Continue');
+    expect(tester.widget<FilledButton>(continueButton).onPressed, isNull);
+
+    await tester.ensureVisible(find.text('Ground block'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ground block'));
+    await tester.pumpAndSettle();
+    expect(floor, findsNothing);
+    expect(tester.widget<FilledButton>(continueButton).onPressed, isNotNull);
   });
 
   testWidgets('tenant home finishes loading the backend tenant profile', (
@@ -5294,6 +5430,7 @@ class _FakeTanteApi extends TanteApi {
 
 class _RentalUnitFlowApi extends _FakeTanteApi {
   bool withoutBuildings = false;
+  List<Map<String, dynamic>> extraBuildings = [];
   bool withoutProperties = false;
   bool multipleSearchPages = false;
   bool failPropertySearch = false;
@@ -5302,6 +5439,9 @@ class _RentalUnitFlowApi extends _FakeTanteApi {
   int? createdPropertyIdForBuilding;
   int? createdPropertyRentalProfileId;
   String? createdBuildingName;
+  int? createdBuildingNumber;
+  int? createdBuildingFloors;
+  String? createdBuildingDescription;
 
   @override
   Future<PropertySearchPage> searchProperties({
@@ -5379,6 +5519,7 @@ class _RentalUnitFlowApi extends _FakeTanteApi {
                 'numberOfFloors': 3,
                 'units': const [],
               },
+              ...extraBuildings,
             ],
     };
   }
@@ -5395,6 +5536,9 @@ class _RentalUnitFlowApi extends _FakeTanteApi {
   }) async {
     createdPropertyIdForBuilding = propertyId;
     createdBuildingName = name;
+    createdBuildingNumber = number;
+    createdBuildingFloors = numberOfFloors;
+    createdBuildingDescription = description;
     return {
       'id': 9,
       'name': name,
