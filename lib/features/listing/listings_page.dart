@@ -199,44 +199,8 @@ class _ListingsPageState extends State<ListingsPage> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 24, 18, 32),
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'FIND YOUR FIT',
-                      style: TextStyle(
-                        color: TanteColors.green,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Homes for rent',
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  '$_totalElements place${_totalElements == 1 ? '' : 's'} to explore',
-                  textAlign: TextAlign.end,
-                  style: const TextStyle(color: TanteColors.mutedText),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
           _buildFilters(),
           const SizedBox(height: 18),
           if (_isLoading)
@@ -308,8 +272,8 @@ class _ListingsPageState extends State<ListingsPage> {
         inputDecorationTheme: theme.inputDecorationTheme.copyWith(
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 12,
+            horizontal: 10,
+            vertical: 8,
           ),
           labelStyle: const TextStyle(fontSize: 13),
           prefixIconConstraints: const BoxConstraints(
@@ -320,7 +284,7 @@ class _ListingsPageState extends State<ListingsPage> {
       ),
       child: Card(
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(8),
           child: Column(
             children: [
               TextField(
@@ -331,10 +295,10 @@ class _ListingsPageState extends State<ListingsPage> {
                 decoration: const InputDecoration(
                   labelText: 'Location',
                   hintText: 'Any location',
-                  prefixIcon: Icon(Icons.location_on_outlined, size: 20),
+                  prefixIcon: Icon(Icons.location_on_outlined, size: 18),
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
               DropdownButtonFormField<String>(
                 initialValue: _type,
                 style: fieldStyle,
@@ -354,8 +318,8 @@ class _ListingsPageState extends State<ListingsPage> {
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
                   style: TextButton.styleFrom(
-                    minimumSize: const Size(0, 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
                     textStyle: const TextStyle(fontSize: 13),
                     iconSize: 18,
                   ),
@@ -442,7 +406,7 @@ class _ListingsPageState extends State<ListingsPage> {
                       setState(() => _direction = value ?? 'asc'),
                 ),
               ],
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
@@ -450,8 +414,9 @@ class _ListingsPageState extends State<ListingsPage> {
                     child: OutlinedButton(
                       onPressed: _isLoading ? null : _clearFilters,
                       style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 44),
+                        minimumSize: const Size(0, 40),
                         padding: const EdgeInsets.symmetric(horizontal: 4),
+                        visualDensity: VisualDensity.compact,
                         textStyle: const TextStyle(fontSize: 12),
                       ),
                       child: const Text('Clear filters'),
@@ -463,8 +428,9 @@ class _ListingsPageState extends State<ListingsPage> {
                     child: FilledButton.icon(
                       onPressed: _isLoading ? null : _applyFilters,
                       style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 44),
+                        minimumSize: const Size(0, 40),
                         padding: const EdgeInsets.symmetric(horizontal: 8),
+                        visualDensity: VisualDensity.compact,
                         textStyle: const TextStyle(fontSize: 13),
                       ),
                       icon: const Icon(Icons.search_rounded, size: 18),

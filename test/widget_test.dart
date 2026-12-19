@@ -2357,8 +2357,8 @@ void main() {
     await tester.pumpWidget(MyApp(api: _FakeTanteApi()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Homes for rent'), findsOneWidget);
-    expect(find.text('1 place to explore'), findsOneWidget);
+    expect(find.text('Homes for rent'), findsNothing);
+    expect(find.text('1 place to explore'), findsNothing);
     expect(find.text('Find your next place.'), findsNothing);
     expect(find.text('Find a property'), findsNothing);
     expect(find.byTooltip('Switch service'), findsOneWidget);
@@ -2447,8 +2447,8 @@ void main() {
 
     expect(clearButton.right, lessThanOrEqualTo(searchButton.left));
     expect(searchButton.right, lessThanOrEqualTo(320));
-    expect(clearButton.height, inInclusiveRange(44, 48));
-    expect(searchButton.height, inInclusiveRange(44, 48));
+    expect(clearButton.height, inInclusiveRange(40, 44));
+    expect(searchButton.height, inInclusiveRange(40, 44));
 
     await tester.enterText(location, 'Dar');
     tester.testTextInput.hide();
@@ -2479,7 +2479,7 @@ void main() {
     expect(find.text('I am signing in as'), findsNothing);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    expect(find.text('Homes for rent'), findsOneWidget);
+    expect(find.text('Homes for rent'), findsNothing);
   });
 
   testWidgets('tenant login can leave sign-in and browse property listings', (
@@ -2505,7 +2505,7 @@ void main() {
     await tester.tap(find.byTooltip('Home'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Homes for rent'), findsOneWidget);
+    expect(find.text('Homes for rent'), findsNothing);
     expect(find.text('Welcome to Tante'), findsNothing);
   });
 
@@ -3491,8 +3491,8 @@ void main() {
     await tester.pumpWidget(MyApp(api: _FakeTanteApi()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Homes for rent'), findsOneWidget);
-    expect(find.text('1 place to explore'), findsOneWidget);
+    expect(find.text('Homes for rent'), findsNothing);
+    expect(find.text('1 place to explore'), findsNothing);
   });
 
   testWidgets('listing details opens the unit details page', (tester) async {
@@ -3502,7 +3502,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Search homes'));
     await tester.pumpAndSettle();
-    expect(find.text('1 place to explore'), findsOneWidget);
+    expect(find.text('1 place to explore'), findsNothing);
 
     await tester.ensureVisible(find.text('Green Court | Unit A2'));
     await tester.pumpAndSettle();
@@ -3520,8 +3520,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).first, const Offset(0, 1000));
     await tester.pumpAndSettle();
-    expect(find.text('Homes for rent'), findsOneWidget);
-    expect(find.text('1 place to explore'), findsOneWidget);
+    expect(find.text('Homes for rent'), findsNothing);
+    expect(find.text('1 place to explore'), findsNothing);
   });
 
   testWidgets('booking sign-in submits a viewing request', (tester) async {
@@ -4396,7 +4396,7 @@ void main() {
       await tester.tap(find.text('Explore'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Homes for rent'), findsOneWidget);
+      expect(find.text('Homes for rent'), findsNothing);
       expect(find.byTooltip('Switch service'), findsOneWidget);
       expect(find.byTooltip('Login'), findsNothing);
     },
