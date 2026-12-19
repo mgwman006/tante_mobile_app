@@ -4360,7 +4360,7 @@ void main() {
   });
 
   testWidgets(
-    'signed-in user can switch between Tenant, Manager, and Explore services without re-logging in',
+    'signed-in user can switch between Tenant, Manager, and Listing services without re-logging in',
     (tester) async {
       final api = _FakeTanteApi();
       await tester.pumpWidget(MyApp(api: api));
@@ -4390,10 +4390,10 @@ void main() {
       // Now in Manager dashboard (rental profile picker)
       expect(find.text('Choose a rental profile'), findsOneWidget);
 
-      // Switch from Manager -> Explore via AppBar switcher
+      // Switch from Manager -> Listing via AppBar switcher
       await tester.tap(find.byTooltip('Switch service'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Explore'));
+      await tester.tap(find.text('Listing'));
       await tester.pumpAndSettle();
 
       expect(find.text('Homes for rent'), findsOneWidget);

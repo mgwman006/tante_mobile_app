@@ -103,10 +103,7 @@ class _LandlordUnitsPageState extends State<LandlordUnitsPage> {
     final generation = _generation;
     setState(() => _updating.add(id));
     try {
-      final listed = await widget.api.advertiseUnit(
-        unitId: id,
-        token: widget.session.token,
-      );
+      final listed = await widget.api.advertiseUnit(unitId: id, token: widget.session.token);
       if (!mounted || generation != _generation) return;
       setState(() {
         _units = _units.map((item) {
@@ -115,18 +112,12 @@ class _LandlordUnitsPageState extends State<LandlordUnitsPage> {
       });
       ScaffoldMessenger.of(context).clearSnackBars();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            listed ? 'Unit is now advertised.' : 'Unit was not advertised.',
-          ),
-        ),
+        SnackBar(content: Text(listed ? 'Unit is now advertised.' : 'Unit was not advertised.')),
       );
     } on TanteApiException catch (error) {
       if (!mounted || generation != _generation) return;
       ScaffoldMessenger.of(context).clearSnackBars();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
     } finally {
       if (mounted && generation == _generation) {
         setState(() => _updating.remove(id));
@@ -154,11 +145,8 @@ class _LandlordUnitsPageState extends State<LandlordUnitsPage> {
           createdByUserId: session.userId,
           token: session.token,
         ),
-        onDelete: (imageId) => api.deleteUnitImage(
-          unitId: id,
-          imageId: imageId,
-          token: session.token,
-        ),
+        onDelete: (imageId) =>
+            api.deleteUnitImage(unitId: id, imageId: imageId, token: session.token),
         onImagesChanged: (images) {
           if (!mounted || generation != _generation) return;
           setState(() {
@@ -235,10 +223,7 @@ class _LandlordUnitsPageState extends State<LandlordUnitsPage> {
                 hintText: 'Unit, property, type, or location',
                 prefixIcon: Icon(Icons.search, size: 20),
                 isDense: true,
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 12,
-                ),
+                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                 border: OutlineInputBorder(),
               ),
               onChanged: (value) => setState(() => _search = value),
@@ -255,9 +240,7 @@ class _LandlordUnitsPageState extends State<LandlordUnitsPage> {
                 ],
               )
             else if (_units.isEmpty)
-              const Center(
-                child: Text('You have not added any rental units yet.'),
-              )
+              const Center(child: Text('You have not added any rental units yet.'))
             else if (filtered.isEmpty)
               const Center(child: Text('No rental units match your search.'))
             else
@@ -268,15 +251,12 @@ class _LandlordUnitsPageState extends State<LandlordUnitsPage> {
                       : constraints.maxWidth >= 600
                       ? 2
                       : 1;
-                  final width =
-                      (constraints.maxWidth - 16 * (columns - 1)) / columns;
+                  final width = (constraints.maxWidth - 16 * (columns - 1)) / columns;
                   return Wrap(
                     spacing: 16,
                     runSpacing: 16,
                     children: filtered
-                        .map(
-                          (unit) => SizedBox(width: width, child: _card(unit)),
-                        )
+                        .map((unit) => SizedBox(width: width, child: _card(unit)))
                         .toList(),
                   );
                 },
@@ -297,9 +277,7 @@ class _LandlordUnitsPageState extends State<LandlordUnitsPage> {
         ? imageUrlFromMap(validImages.first)
         : null;
     final id = _id(unit['id']);
-    final shareUrl = id == null
-        ? null
-        : unitListingUrl(id, baseUrl: widget.listingAppBaseUrl);
+    final shareUrl = id == null ? null : unitListingUrl(id, baseUrl: widget.listingAppBaseUrl);
     final status = unit['status']?.toString() ?? 'Unknown';
     final statusColor = status == 'AVAILABLE'
         ? Colors.green.shade700
@@ -362,9 +340,7 @@ class _LandlordUnitsPageState extends State<LandlordUnitsPage> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 6),
-                Text(
-                  unit['isListed'] == true ? 'Advertised' : 'Not advertised',
-                ),
+                Text(unit['isListed'] == true ? 'Advertised' : 'Not advertised'),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
@@ -398,9 +374,7 @@ class _LandlordUnitsPageState extends State<LandlordUnitsPage> {
                         onPressed: id == null || _updating.contains(id)
                             ? null
                             : () => _advertise(unit),
-                        child: Text(
-                          _updating.contains(id) ? 'Advertising…' : 'Advertise',
-                        ),
+                        child: Text(_updating.contains(id) ? 'Advertising…' : 'Advertise'),
                       ),
                   ],
                 ),
@@ -418,8 +392,7 @@ Widget _imagePlaceholder() => Container(
   child: const Icon(Icons.home_outlined, size: 48, color: Color(0xFF0F766E)),
 );
 
-int? _id(Object? value) =>
-    value is int ? value : int.tryParse(value?.toString() ?? '');
+int? _id(Object? value) => value is int ? value : int.tryParse(value?.toString() ?? '');
 
 List<Map<String, dynamic>> _images(Map<String, dynamic> unit) {
   final images = unit['images'];
@@ -435,27 +408,21 @@ List<Map<String, dynamic>> _images(Map<String, dynamic> unit) {
 
 String _formatType(Object? value) {
   final type = value?.toString().trim() ?? '';
-  return type.isEmpty
-      ? 'Unknown type'
-      : type.toLowerCase().replaceAll('_', ' ');
+  return type.isEmpty ? 'Unknown type' : type.toLowerCase().replaceAll('_', ' ');
 }
 
 String _address(Map<String, dynamic> unit) {
   final location = unit['location'];
   final address = location is Map ? location['address'] : null;
   if (address is! Map) return 'Location not provided';
-  final parts =
-      [
-            address['houseNumber'],
-            address['streetName'],
-            address['ward'],
-            address['district'],
-            address['city'],
-            address['region'],
-          ]
-          .whereType<Object>()
-          .map((value) => value.toString().trim())
-          .where((value) => value.isNotEmpty);
+  final parts = [
+    address['houseNumber'],
+    address['streetName'],
+    address['ward'],
+    address['district'],
+    address['city'],
+    address['region'],
+  ].whereType<Object>().map((value) => value.toString().trim()).where((value) => value.isNotEmpty);
   return parts.isEmpty ? 'Location not provided' : parts.join(', ');
 }
 

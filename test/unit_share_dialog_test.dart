@@ -34,33 +34,59 @@ void main() {
     });
 
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
-          body: UnitShareDialog(
-            unit: {
-              'unitNumber': 'A2',
-              'propertyName': 'Green Court',
-              'type': 'FLAT',
-              'numberOfBedrooms': 2,
-              'numberOfBathrooms': 1,
-              'rentAmount': 850000,
+          body: TextButton(
+            onPressed: () {
+              showDialog<void>(
+                context: tester.element(find.text('Open')),
+                builder: (_) => const UnitShareDialog(
+                  unit: {
+                    'unitNumber': 'A2',
+                    'propertyName': 'Green Court',
+                    'type': 'FLAT',
+                    'numberOfBedrooms': 2,
+                    'numberOfBathrooms': 1,
+                    'rentAmount': 850000,
+                  },
+                  address: 'Dar es Salaam',
+                  url: 'https://homes.example/units/4',
+                ),
+              );
             },
-            address: 'Dar es Salaam',
-            url: 'https://homes.example/units/4',
+            child: const Text('Open'),
           ),
         ),
       ),
     );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final initialCaption = tester
+        .widget<TextField>(find.byType(TextField))
+        .controller!
+        .text;
+    expect(initialCaption, contains('🏠 Green Court — Unit A2'));
+    expect(initialCaption, contains('📍 Dar es Salaam'));
+    expect(initialCaption, contains('🛏️ 2 bed'));
+    expect(initialCaption, contains('💰 TZS 850,000 per month'));
+
     await tester.enterText(find.byType(TextField), 'Updated caption');
-    await tester.tap(find.text('Copy post'));
+    // Click Copy post button
+    await tester.tap(find.widgetWithText(TextButton, 'Copy post'));
     await tester.pump();
     expect(copied, 'Updated caption\n\nhttps://homes.example/units/4');
     expect(find.text('Post copied.'), findsOneWidget);
-    await tester.tap(find.text('Copy link'));
+
+    // Click Copy link button
+    await tester.tap(find.widgetWithText(TextButton, 'Copy link'));
     await tester.pump();
     expect(copied, 'https://homes.example/units/4');
-    await tester.tap(find.text('Share'));
+
+    // Click Share button
+    await tester.tap(find.widgetWithText(FilledButton, 'Share'));
     await tester.pumpAndSettle();
+    expect(shared?['title'], 'Green Court — Unit A2');
     expect(shared?['text'], 'Updated caption\n\nhttps://homes.example/units/4');
     expect(shared?['originWidth'], isNotNull);
   });

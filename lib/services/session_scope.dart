@@ -75,7 +75,7 @@ Future<void> showServiceSwitcher({
               service: TanteService.explore,
               currentService: currentService,
               icon: Icons.search_rounded,
-              title: 'Explore',
+              title: 'Listing',
               subtitle: 'Browse available properties and book viewings',
             ),
             _serviceTile(
@@ -236,7 +236,7 @@ class ServicePickerPage extends StatelessWidget {
           _pickerCard(
             context,
             icon: Icons.search_rounded,
-            title: 'Explore',
+            title: 'Listing',
             subtitle: 'Browse available properties and book viewings',
             onTap: () => _openService(context, TanteService.explore),
           ),

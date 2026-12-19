@@ -4,6 +4,13 @@ import 'package:share_plus/share_plus.dart';
 
 const listingAppUrl = String.fromEnvironment('LISTING_APP_URL');
 
+String _formatRent(Object? value) {
+  final amount = num.tryParse(value?.toString() ?? '');
+  if (amount == null) return '—';
+  final text = amount.toStringAsFixed(0);
+  return text.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+}
+
 String? unitListingUrl(int unitId, {String baseUrl = listingAppUrl}) {
   final uri = Uri.tryParse(baseUrl.trim());
   if (uri == null ||
@@ -43,16 +50,16 @@ class _UnitShareDialogState extends State<UnitShareDialog> {
   void initState() {
     super.initState();
     final unit = widget.unit;
-    final rent = unit['rentAmount']?.toString() ?? '';
+    final rent = _formatRent(unit['rentAmount']);
     final type =
         unit['type']?.toString().toLowerCase().replaceAll('_', ' ') ?? 'unit';
     _caption = TextEditingController(
       text:
-          '${unit['propertyName'] ?? 'Property'} - Unit ${unit['unitNumber'] ?? ''}\n'
-          '${widget.address}\n'
-          '${unit['numberOfBedrooms'] ?? 0} bed - '
-          '${unit['numberOfBathrooms'] ?? 0} bath - $type\n'
-          'TZS $rent per month\n\n'
+          '🏠 ${unit['propertyName'] ?? 'Property'} — Unit ${unit['unitNumber'] ?? ''}\n'
+          '📍 ${widget.address}\n'
+          '🛏️ ${unit['numberOfBedrooms'] ?? 0} bed · '
+          '🚿 ${unit['numberOfBathrooms'] ?? 0} bath · $type\n'
+          '💰 TZS $rent per month\n\n'
           'For more details or to schedule a viewing, use the link below.',
     );
   }
@@ -88,7 +95,7 @@ class _UnitShareDialogState extends State<UnitShareDialog> {
       await SharePlus.instance.share(
         ShareParams(
           title:
-              '${widget.unit['propertyName'] ?? 'Property'} - '
+              '${widget.unit['propertyName'] ?? 'Property'} — '
               'Unit ${widget.unit['unitNumber'] ?? ''}',
           text: '${_caption.text}\n\n${widget.url}',
           sharePositionOrigin: box == null
@@ -116,50 +123,68 @@ class _UnitShareDialogState extends State<UnitShareDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Share rental unit'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: _caption,
-              minLines: 5,
-              maxLines: 10,
-              decoration: const InputDecoration(labelText: 'Caption'),
-            ),
-            const SizedBox(height: 12),
-            SelectableText(widget.url),
-            if (_message != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _message!,
-                style: TextStyle(
-                  color: _isError ? Theme.of(context).colorScheme.error : null,
-                ),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      title: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          const Text('Share rental unit'),
+          IconButton(
+            icon: const Icon(Icons.close),
+            onPressed: () => Navigator.pop(context),
+            iconSize: 24,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: _caption,
+                minLines: 5,
+                maxLines: 10,
+                decoration: const InputDecoration(labelText: 'Caption'),
               ),
+              const SizedBox(height: 12),
+              SelectableText(widget.url),
+              if (_message != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _message!,
+                  style: TextStyle(
+                    color: _isError
+                        ? Theme.of(context).colorScheme.error
+                        : null,
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-        TextButton(
+        TextButton.icon(
+          icon: const Icon(Icons.link),
+          label: const Text('Copy link'),
           onPressed: () => _copy(widget.url, 'Link copied.'),
-          child: const Text('Copy link'),
         ),
-        TextButton(
+        TextButton.icon(
+          icon: const Icon(Icons.content_copy),
+          label: const Text('Copy post'),
           onPressed: () =>
               _copy('${_caption.text}\n\n${widget.url}', 'Post copied.'),
-          child: const Text('Copy post'),
         ),
+        const SizedBox(width: 24),
         Builder(
-          builder: (buttonContext) => FilledButton(
+          builder: (buttonContext) => FilledButton.icon(
+            icon: const Icon(Icons.share),
+            label: const Text('Share'),
             onPressed: () => _share(buttonContext),
-            child: const Text('Share'),
           ),
         ),
       ],

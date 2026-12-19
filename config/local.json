@@ -1,5 +1,6 @@
 {
   "AUTH_API_BASE_URL": "http://localhost:8081/auth-manager",
   "PROPERTY_API_BASE_URL": "http://localhost:8082/property-manager",
-  "RENT_API_BASE_URL": "http://localhost:8083/rent-manager"
+  "RENT_API_BASE_URL": "http://localhost:8083/rent-manager",
+  "LISTING_APP_URL": "http://localhost:4178"
 }

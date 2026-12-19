@@ -35,5 +35,6 @@ Do not put credentials or other secrets in dart defines; they are embedded in
 the application binary.
 
 To enable sharing rental-unit links, set `LISTING_APP_URL` to the public listing
-site URL using a dart define or configuration file. Sharing is disabled when it
+site URL using a dart define or configuration file. Local development uses
+`http://localhost:4178` through `config/local.json`. Sharing is disabled when it
 is not configured.
