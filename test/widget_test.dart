@@ -1845,6 +1845,7 @@ void main() {
         minBedrooms: 2,
         minRent: '500000',
         maxRent: '1000000',
+        direction: 'desc',
       );
 
       expect(requestUri.scheme, 'http');
@@ -1857,6 +1858,7 @@ void main() {
       expect(requestUri.queryParameters['minBedrooms'], '2');
       expect(requestUri.queryParameters['minRent'], '500000');
       expect(requestUri.queryParameters['maxRent'], '1000000');
+      expect(requestUri.queryParameters['direction'], 'desc');
       expect(requestUri.queryParameters['isListed'], 'true');
       expect(page.totalElements, 1);
       expect(page.items.single.propertyName, 'Green Court');
@@ -1922,51 +1924,51 @@ void main() {
     expect(unit.rentAmount, 850000);
   });
 
-  testWidgets(
-    'landing page offers property search and renter/landlord sign-in',
-    (tester) async {
-      await tester.pumpWidget(const MyApp());
+  testWidgets('app opens directly on rental listings without the hero page', (
+    tester,
+  ) async {
+    await tester.pumpWidget(MyApp(api: _FakeTanteApi()));
+    await tester.pumpAndSettle();
 
-      expect(
-        find.text('Find your next place.\nBuild better rental\nrelationships.'),
-        findsOneWidget,
-      );
-      expect(find.text('Find a property'), findsOneWidget);
-      expect(find.text('Manage properties'), findsOneWidget);
-      expect(find.text('Sign in'), findsOneWidget);
-      expect(find.text("I'm a tenant"), findsNothing);
-      expect(find.text("I'm a landlord / agent"), findsNothing);
+    expect(find.text('Homes for rent'), findsOneWidget);
+    expect(find.text('1 place to explore'), findsOneWidget);
+    expect(find.text('Find your next place.'), findsNothing);
+    expect(find.text('Find a property'), findsNothing);
+    expect(find.byTooltip('Login'), findsOneWidget);
+  });
+
+  testWidgets(
+    'listing filters keep advanced options collapsed until requested',
+    (tester) async {
+      final api = _FakeTanteApi();
+      await tester.pumpWidget(MyApp(api: api));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Location'), findsOneWidget);
+      expect(find.text('Unit type'), findsOneWidget);
+      expect(find.text('Bedrooms'), findsNothing);
+      expect(find.text('More filters'), findsOneWidget);
+
+      await tester.tap(find.text('More filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bedrooms'), findsOneWidget);
+      expect(find.text('Sort by'), findsOneWidget);
+
+      await tester.tap(find.text('Rent: low to high'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rent: high to low'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Search homes'));
+      await tester.pumpAndSettle();
+
+      expect(api.requestedListingDirection, 'desc');
     },
   );
 
-  testWidgets('landing page scrolls to the content below the hero', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const MyApp());
-    final list = find.byKey(const ValueKey('landing-page-scroll'));
-
-    await tester.drag(list, const Offset(0, -600));
-    await tester.pumpAndSettle();
-
-    expect(tester.getTopLeft(find.text('Quick search')).dy, lessThan(100));
-  });
-
-  testWidgets('quick search only offers location and unit type', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const MyApp());
-    await tester.ensureVisible(find.text('Quick search'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Location'), findsOneWidget);
-    expect(find.text('Unit type'), findsOneWidget);
-    expect(find.text('Budget'), findsNothing);
-  });
-
   testWidgets('tenant sign-in opens the tenant login form', (tester) async {
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(MyApp(api: _FakeTanteApi()));
 
-    await tester.tap(find.text('Sign in'));
+    await tester.tap(find.byTooltip('Login'));
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome to Tante'), findsOneWidget);
@@ -1974,14 +1976,14 @@ void main() {
     expect(find.text('I am signing in as'), findsNothing);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    expect(find.text('Find a property'), findsOneWidget);
+    expect(find.text('Homes for rent'), findsOneWidget);
   });
 
   testWidgets('tenant login can leave sign-in and browse property listings', (
     tester,
   ) async {
-    await tester.pumpWidget(const MyApp());
-    await tester.tap(find.text('Sign in'));
+    await tester.pumpWidget(MyApp(api: _FakeTanteApi()));
+    await tester.tap(find.byTooltip('Login'));
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Browse property listings'));
@@ -1992,15 +1994,15 @@ void main() {
     expect(find.text('Welcome to Tante'), findsNothing);
   });
 
-  testWidgets('login home button returns to the landing page', (tester) async {
-    await tester.pumpWidget(const MyApp());
-    await tester.tap(find.text('Sign in'));
+  testWidgets('login home button returns to rental listings', (tester) async {
+    await tester.pumpWidget(MyApp(api: _FakeTanteApi()));
+    await tester.tap(find.byTooltip('Login'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Home'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Find a property'), findsOneWidget);
+    expect(find.text('Homes for rent'), findsOneWidget);
     expect(find.text('Welcome to Tante'), findsNothing);
   });
 
@@ -2008,8 +2010,6 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(MyApp(api: _FakeTanteApi()));
-    await tester.tap(find.text('Find a property'));
-    await tester.pumpAndSettle();
     expect(find.text('Search homes'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Login'));
@@ -2022,7 +2022,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Home'));
     await tester.pumpAndSettle();
-    expect(find.text('Find a property'), findsOneWidget);
+    expect(find.text('Homes for rent'), findsOneWidget);
     expect(find.text('Welcome to Tante'), findsNothing);
   });
 
@@ -2384,10 +2384,10 @@ void main() {
     expect(api.recordedTenantPaymentReference, 'RCPT-5');
   });
 
-  testWidgets('main-page sign-in continues to tenant home', (tester) async {
+  testWidgets('listing sign-in continues to tenant home', (tester) async {
     await tester.pumpWidget(MyApp(api: _FakeTanteApi()));
 
-    await tester.tap(find.text('Sign in'));
+    await tester.tap(find.byTooltip('Login'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.bySemanticsLabel('Tanzanian phone number'),
@@ -2517,7 +2517,7 @@ void main() {
     );
     await tester.pumpWidget(MyApp(api: api));
 
-    await tester.tap(find.text('Sign in'));
+    await tester.tap(find.byTooltip('Login'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.bySemanticsLabel('Tanzanian phone number'),
@@ -2558,27 +2558,8 @@ void main() {
     );
   });
 
-  testWidgets('landlord and agent sign-in opens the landlord login form', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const MyApp());
-
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Manage properties'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Welcome to Tante'), findsOneWidget);
-    expect(find.text('Log in'), findsOneWidget);
-  });
-
-  testWidgets('property search opens the rental listings screen', (
-    tester,
-  ) async {
+  testWidgets('listing entry loads the rental listings screen', (tester) async {
     await tester.pumpWidget(MyApp(api: _FakeTanteApi()));
-
-    await tester.ensureVisible(find.text('Search homes'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Search homes'));
     await tester.pumpAndSettle();
 
     expect(find.text('Homes for rent'), findsOneWidget);
@@ -2607,6 +2588,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Available agents'), findsOneWidget);
     await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, 1000));
     await tester.pumpAndSettle();
     expect(find.text('Homes for rent'), findsOneWidget);
     expect(find.text('1 place to explore'), findsOneWidget);
@@ -3449,8 +3432,8 @@ void main() {
       final api = _FakeTanteApi();
       await tester.pumpWidget(MyApp(api: api));
 
-      // Sign in as Tenant from landing page
-      await tester.tap(find.text('Sign in'));
+      // Sign in as Tenant from listings
+      await tester.tap(find.byTooltip('Login'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).first, '+255712345678');
       await tester.enterText(find.byType(TextFormField).last, 'secret123');
@@ -3974,6 +3957,7 @@ Future<void> _submitViewingRequest(WidgetTester tester) async {
 }
 
 class _FakeTanteApi extends TanteApi {
+  String? requestedListingDirection;
   int? requestedUnitId;
   int? requestedRequesterId;
   String? requestedPhoneNumber;
@@ -4171,7 +4155,9 @@ class _FakeTanteApi extends TanteApi {
     required int minBedrooms,
     required String minRent,
     required String maxRent,
+    String direction = 'asc',
   }) async {
+    requestedListingDirection = direction;
     return const RentalListingsPage(
       items: [
         RentalListing(

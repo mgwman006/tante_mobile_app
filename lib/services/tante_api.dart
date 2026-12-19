@@ -310,12 +310,13 @@ class TanteApi {
     required int minBedrooms,
     required String minRent,
     required String maxRent,
+    String direction = 'asc',
   }) async {
     final queryParameters = <String, String>{
       'page': '$page',
       'size': '12',
       'sortBy': 'rentAmount',
-      'direction': 'asc',
+      'direction': direction,
       'isListed': 'true',
       'status': 'AVAILABLE',
       if (location.trim().isNotEmpty) 'location': location.trim(),

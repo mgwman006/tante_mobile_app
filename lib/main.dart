@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'package:tante/home.dart';
-import 'package:tante/landing_page.dart';
 import 'package:tante/login.dart';
 import 'package:tante/features/listing/listings_page.dart';
 import 'package:tante/features/listing/unit_details_page.dart';
@@ -100,9 +99,17 @@ class _MyAppState extends State<MyApp> {
         onGenerateRoute: (settings) {
           switch (settings.name) {
             case '/':
+            case '/listings':
+              final arguments = settings.arguments;
+              final filters = arguments is Map
+                  ? arguments.map(
+                      (key, value) =>
+                          MapEntry(key.toString(), value.toString()),
+                    )
+                  : const <String, String>{};
               return MaterialPageRoute<void>(
                 settings: settings,
-                builder: (_) => const LandingPage(),
+                builder: (_) => ListingsPage(initialFilters: filters, api: api),
               );
             case '/home':
               return MaterialPageRoute<void>(
@@ -160,18 +167,6 @@ class _MyAppState extends State<MyApp> {
                   token: arguments.token,
                   role: arguments.role,
                 ),
-              );
-            case '/listings':
-              final arguments = settings.arguments;
-              final filters = arguments is Map
-                  ? arguments.map(
-                      (key, value) =>
-                          MapEntry(key.toString(), value.toString()),
-                    )
-                  : const <String, String>{};
-              return MaterialPageRoute<void>(
-                settings: settings,
-                builder: (_) => ListingsPage(initialFilters: filters, api: api),
               );
             case '/unit-details':
               final unitId = settings.arguments;
