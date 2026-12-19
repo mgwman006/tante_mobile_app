@@ -7,6 +7,7 @@ import 'pages/landlord_account_page.dart';
 import 'pages/create_property_page.dart';
 import 'pages/landlord_leases_page.dart';
 import 'pages/landlord_overview_page.dart';
+import 'pages/landlord_units_page.dart';
 import 'pages/landlord_viewings_page.dart';
 import 'pages/property_details_page.dart';
 import 'pages/landlord_properties_page.dart';
@@ -30,6 +31,9 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
   List<Map<String, dynamic>> _properties = const [];
   List<Map<String, dynamic>> _leases = const [];
   int _viewingCount = 0;
+  int? _unitCount;
+  String? _unitCountError;
+  int _unitCountGeneration = 0;
   Map<String, dynamic>? _selectedProfile;
   bool _loadingProfiles = true;
   bool _loadingDashboard = false;
@@ -93,6 +97,9 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
     setState(() {
       _selectedProfile = profile;
       _viewingCount = 0;
+      _unitCount = null;
+      _unitCountError = null;
+      _unitCountGeneration++;
       _loadingDashboard = true;
       _error = null;
     });
@@ -120,6 +127,7 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
           ..clear()
           ..add(0);
       });
+      _refreshUnitCount(id);
     } on TanteApiException catch (error) {
       if (mounted) {
         setState(() {
@@ -127,6 +135,41 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
           _loadingDashboard = false;
         });
       }
+    }
+  }
+
+  Future<void> _refreshUnitCount(int profileId) async {
+    final generation = ++_unitCountGeneration;
+    setState(() {
+      _unitCount = null;
+      _unitCountError = null;
+    });
+    try {
+      final units = await _api.getRentalProfileUnits(
+        profileId,
+        widget.session.token,
+      );
+      if (!mounted || generation != _unitCountGeneration) return;
+      setState(() => _unitCount = units.length);
+    } on TanteApiException catch (error) {
+      if (!mounted || generation != _unitCountGeneration) return;
+      setState(() => _unitCountError = error.message);
+    }
+  }
+
+  Future<void> _openUnits(int profileId, String profileName) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => LandlordUnitsPage(
+          api: _api,
+          session: widget.session,
+          rentalProfileId: profileId,
+          profileName: profileName,
+        ),
+      ),
+    );
+    if (mounted && rentalProfileIdFrom(_selectedProfile?['id']) == profileId) {
+      await _refreshUnitCount(profileId);
     }
   }
 
@@ -187,6 +230,10 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
         ),
       ),
     );
+    if (mounted &&
+        rentalProfileIdFrom(_selectedProfile?['id']) == rentalProfileId) {
+      await _refreshUnitCount(rentalProfileId);
+    }
   }
 
   Future<void> _switchProfile() async {
@@ -231,14 +278,21 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
       LandlordOverviewPage(
         profileName: profile['name']?.toString() ?? 'your rental profile',
         propertyCount: _properties.length,
+        unitCount: _unitCount,
         leaseCount: _leases.length,
         viewingCount: _viewingCount,
         onOpenProperties: () => _navigateToTab(1),
+        onOpenUnits: () => _openUnits(
+          selectedRentalProfileId,
+          profile['name']?.toString() ?? 'Rental profile',
+        ),
         onOpenLeases: () => _navigateToTab(2),
         onOpenViewings: () => _navigateToTab(3),
         api: _api,
         rentalProfileId: selectedRentalProfileId,
         token: widget.session.token,
+        unitCountError: _unitCountError,
+        onRetryUnitCount: () => _refreshUnitCount(selectedRentalProfileId),
       ),
       LandlordPropertiesPage(
         properties: _properties,

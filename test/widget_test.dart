@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -10,6 +11,7 @@ import 'package:tante/features/landlord/pages/create_rental_unit_flow_page.dart'
 import 'package:tante/features/landlord/pages/create_unit_page.dart';
 import 'package:tante/features/landlord/pages/landlord_properties_page.dart';
 import 'package:tante/features/landlord/pages/landlord_overview_page.dart';
+import 'package:tante/features/landlord/pages/landlord_units_page.dart';
 import 'package:tante/features/landlord/pages/landlord_leases_page.dart';
 import 'package:tante/features/landlord/pages/landlord_viewings_page.dart';
 import 'package:tante/features/landlord/pages/lease_details_page.dart';
@@ -760,9 +762,11 @@ void main() {
           body: LandlordOverviewPage(
             profileName: 'Tante Rentals',
             propertyCount: 4,
+            unitCount: 5,
             leaseCount: 2,
             viewingCount: 3,
             onOpenProperties: () {},
+            onOpenUnits: () {},
             onOpenLeases: () {},
             onOpenViewings: () {},
           ),
@@ -771,9 +775,95 @@ void main() {
     );
 
     expect(find.text('Properties'), findsOneWidget);
+    expect(find.text('Rental units'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
     expect(find.text('Leases'), findsOneWidget);
     expect(find.text('Viewing bookings'), findsOneWidget);
     expect(find.text('3'), findsOneWidget);
+  });
+
+  testWidgets('dashboard unit count opens the profile units and refreshes', (
+    tester,
+  ) async {
+    final api = _FakeTanteApi()
+      ..rentalUnits = [
+        {
+          'id': 42,
+          'unitNumber': 'A2',
+          'propertyName': 'Green Court',
+          'type': 'FLAT',
+          'status': 'AVAILABLE',
+          'numberOfBedrooms': 2,
+          'numberOfBathrooms': 1,
+          'rentAmount': 850000,
+          'isListed': false,
+        },
+      ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LandlordHomePage(
+          session: const AuthSession(
+            phoneNumber: '+255712345678',
+            token: 'test-token',
+            userId: 42,
+            role: 'Landlord',
+          ),
+          api: api,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tante Rentals'));
+    await tester.pumpAndSettle();
+    final card = find.ancestor(
+      of: find.text('Rental units'),
+      matching: find.byType(ListTile),
+    );
+    expect(find.descendant(of: card, matching: find.text('1')), findsOneWidget);
+    await tester.tap(find.text('Rental units'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LandlordUnitsPage), findsOneWidget);
+    expect(api.requestedRentalUnitProfiles, everyElement(7));
+    api.rentalUnits = [
+      ...api.rentalUnits,
+      {...api.rentalUnits.first, 'id': 43},
+    ];
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: card, matching: find.text('2')), findsOneWidget);
+  });
+
+  testWidgets('dashboard shows unit count errors and allows retry', (
+    tester,
+  ) async {
+    final api = _FakeTanteApi()..rentalUnitsFailure = 'Unit count failed';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LandlordHomePage(
+          session: const AuthSession(
+            phoneNumber: '+255712345678',
+            token: 'test-token',
+            userId: 42,
+            role: 'Landlord',
+          ),
+          api: api,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tante Rentals'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unit count failed'), findsOneWidget);
+    expect(find.text('Unavailable'), findsOneWidget);
+    api.rentalUnitsFailure = null;
+    await tester.tap(find.text('Retry unit count'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unit count failed'), findsNothing);
+    final card = find.ancestor(
+      of: find.text('Rental units'),
+      matching: find.byType(ListTile),
+    );
+    expect(find.descendant(of: card, matching: find.text('0')), findsOneWidget);
   });
 
   testWidgets('landlord properties displays structured property addresses', (
@@ -1108,6 +1198,139 @@ void main() {
 
     await expectLater(
       api.getProperties(7, 'test-token'),
+      throwsA(isA<TanteApiException>()),
+    );
+  });
+
+  test('rental units API loads units for the selected profile', () async {
+    late http.Request request;
+    final api = TanteApi(
+      client: MockClient((incoming) async {
+        request = incoming;
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': [
+              {'id': 42, 'unitNumber': 'A2', 'propertyName': 'Green Court'},
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    final units = await api.getRentalProfileUnits(7, 'test-token');
+    expect(request.url.path, '/property-manager/v1/units/rental-profile/7');
+    expect(request.url.queryParameters, isEmpty);
+    expect(request.headers['Authorization'], startsWith('Bearer '));
+    expect(request.headers['Authorization'], endsWith('test-token'));
+    expect(units.single['unitNumber'], 'A2');
+  });
+
+  test('rental units API rejects malformed responses', () async {
+    final api = TanteApi(
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {'items': []},
+          }),
+          200,
+        ),
+      ),
+    );
+    await expectLater(
+      api.getRentalProfileUnits(7, 'test-token'),
+      throwsA(isA<TanteApiException>()),
+    );
+  });
+
+  test('rental units API rejects units without valid IDs', () async {
+    final api = TanteApi(
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'success': true,
+            'data': [
+              {'unitNumber': 'A2'},
+            ],
+          }),
+          200,
+        ),
+      ),
+    );
+    await expectLater(
+      api.getRentalProfileUnits(7, 'test-token'),
+      throwsA(isA<TanteApiException>()),
+    );
+  });
+
+  test(
+    'property search API uses the global paginated search contract',
+    () async {
+      late http.Request request;
+      final api = TanteApi(
+        client: MockClient((incoming) async {
+          request = incoming;
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'items': [
+                  {'id': 42, 'name': 'Global Home'},
+                ],
+                'page': 1,
+                'size': 20,
+                'totalElements': 21,
+                'totalPages': 2,
+                'hasNext': false,
+                'hasPrevious': true,
+              },
+            }),
+            200,
+          );
+        }),
+      );
+      final results = await api.searchProperties(
+        query: ' Dar & Coast ',
+        page: 1,
+        token: 'test-token',
+      );
+      expect(request.url.path, '/property-manager/v1/properties/search');
+      expect(request.url.queryParameters, {
+        'query': 'Dar & Coast',
+        'page': '1',
+        'size': '20',
+      });
+      expect(request.headers['Authorization'], startsWith('Bearer '));
+      expect(request.headers['Authorization'], endsWith('test-token'));
+      expect(results.items.single['name'], 'Global Home');
+      expect(results.page, 1);
+      expect(results.totalPages, 2);
+      expect(results.totalElements, 21);
+      expect(results.hasNext, isFalse);
+      expect(results.hasPrevious, isTrue);
+    },
+  );
+
+  test('property search rejects malformed page responses', () async {
+    final api = TanteApi(
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'items': [],
+              'page': 0,
+              'totalPages': 1,
+              'totalElements': 0,
+            },
+          }),
+          200,
+        ),
+      ),
+    );
+    await expectLater(
+      api.searchProperties(query: 'Home', page: 0, token: 'test-token'),
       throwsA(isA<TanteApiException>()),
     );
   });
@@ -2247,8 +2470,8 @@ void main() {
       expect(api.signInRole, 'Landlord');
       expect(find.text('Step 1 of 3 · Choose property'), findsOneWidget);
       expect(
-        find.text('No properties yet. Create one to get started.'),
-        findsOneWidget,
+        find.text('Search for a property or create a new one.'),
+        findsNothing,
       );
       expect(find.text('Create property'), findsOneWidget);
     },
@@ -2293,6 +2516,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.session?.role, 'Tenant');
     expect(find.text('Step 1 of 3 · Choose property'), findsOneWidget);
+    expect(api.propertySearchRequests, isEmpty);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search properties'),
+      'Green',
+    );
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Green Court'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continue'));
@@ -2341,7 +2571,15 @@ void main() {
     expect(find.text('Unit B12 is ready in Green Court.'), findsOneWidget);
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
-    expect(find.text('Homes for rent'), findsOneWidget);
+    expect(find.byType(LandlordUnitsPage), findsOneWidget);
+    expect(
+      tester
+          .widget<LandlordUnitsPage>(find.byType(LandlordUnitsPage))
+          .rentalProfileId,
+      7,
+    );
+    expect(find.textContaining('B12'), findsOneWidget);
+    expect(find.text('Homes for rent'), findsNothing);
     expect(controller.session?.role, 'Tenant');
     expect(tester.takeException(), isNull);
   });
@@ -2367,10 +2605,17 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.text('No properties yet. Create one to get started.'),
-      findsOneWidget,
+      find.text('Search for a property or create a new one.'),
+      findsNothing,
     );
 
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search properties'),
+      'Missing',
+    );
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
+    expect(find.text('No properties match your search.'), findsOneWidget);
     await tester.tap(find.text('Create property'));
     await tester.pumpAndSettle();
     await _enterPropertyText(tester, 'property-name-field', 'New Home');
@@ -2383,11 +2628,115 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(api.createdPropertyRentalProfileId, 7);
+    expect(find.text('Step 1 of 3 · Choose property'), findsOneWidget);
+    expect(find.text('New Home'), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
     expect(find.text('Step 2 of 3 · Choose building'), findsOneWidget);
     expect(
       find.text('There are no buildings yet. Add a block to continue.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('property search pages globally and retains the selection', (
+    tester,
+  ) async {
+    final api = _RentalUnitFlowApi()..multipleSearchPages = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CreateRentalUnitFlowPage(
+          session: const AuthSession(
+            phoneNumber: '+255712345678',
+            token: 'test-token',
+            userId: 42,
+            role: 'Landlord',
+          ),
+          api: api,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(api.propertySearchRequests, isEmpty);
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Enter a property name or location to search.'),
+      findsOneWidget,
+    );
+    expect(api.propertySearchRequests, isEmpty);
+    final search = find.widgetWithText(TextField, 'Search properties');
+    await tester.enterText(search, ' Court ');
+    expect(api.propertySearchRequests, isEmpty);
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
+    expect(api.propertySearchRequests, [('Court', 0)]);
+    await tester.tap(find.text('Green Court'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Next'));
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(api.propertySearchRequests.last, ('Court', 1));
+    expect(find.text('Page 2 of 2'), findsOneWidget);
+    expect(find.text('Green Court'), findsOneWidget);
+    expect(find.text('Other Court'), findsOneWidget);
+    await tester.tap(find.text('Previous'));
+    await tester.pumpAndSettle();
+    expect(api.propertySearchRequests.last, ('Court', 0));
+    await tester.enterText(search, 'Another');
+    await tester.pumpAndSettle();
+    expect(find.text('Green Court'), findsOneWidget);
+    expect(find.text('Page 1 of 2'), findsNothing);
+  });
+
+  testWidgets('property search ignores stale responses and exposes errors', (
+    tester,
+  ) async {
+    final pending = Completer<PropertySearchPage>();
+    final api = _RentalUnitFlowApi()..pendingPropertySearch = pending;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CreateRentalUnitFlowPage(
+          session: const AuthSession(
+            phoneNumber: '+255712345678',
+            token: 'test-token',
+            userId: 42,
+            role: 'Landlord',
+          ),
+          api: api,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final search = find.widgetWithText(TextField, 'Search properties');
+    await tester.enterText(search, 'Old');
+    await tester.tap(find.text('Search'));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.enterText(search, 'New');
+    pending.complete(
+      const PropertySearchPage(
+        items: [
+          {'id': 5, 'name': 'Old result'},
+        ],
+        page: 0,
+        totalPages: 1,
+        totalElements: 1,
+        hasNext: false,
+        hasPrevious: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Old result'), findsNothing);
+    api.pendingPropertySearch = null;
+    api.failPropertySearch = true;
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
+    expect(find.text('Search failed'), findsOneWidget);
+    api.failPropertySearch = false;
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
+    expect(find.text('Green Court'), findsOneWidget);
   });
 
   testWidgets('rental-unit wizard can add a building when property has none', (
@@ -2409,6 +2758,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search properties'),
+      'Green',
+    );
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Green Court'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continue'));
@@ -4102,6 +4457,7 @@ void main() {
     'landlord overview taps metric cards directly and shows rent collection without quick actions',
     (tester) async {
       var openedProperties = 0;
+      var openedUnits = 0;
       var openedLeases = 0;
       var openedViewings = 0;
 
@@ -4128,9 +4484,11 @@ void main() {
             body: LandlordOverviewPage(
               profileName: 'Tante Rentals',
               propertyCount: 4,
+              unitCount: 5,
               leaseCount: 2,
               viewingCount: 3,
               onOpenProperties: () => openedProperties++,
+              onOpenUnits: () => openedUnits++,
               onOpenLeases: () => openedLeases++,
               onOpenViewings: () => openedViewings++,
               api: api,
@@ -4150,9 +4508,12 @@ void main() {
       expect(find.text('75% collected'), findsOneWidget);
 
       await tester.tap(find.text('Properties'));
+      await tester.tap(find.text('Rental units'));
+      await tester.ensureVisible(find.text('Viewing bookings'));
       await tester.tap(find.text('Leases'));
       await tester.tap(find.text('Viewing bookings'));
       expect(openedProperties, 1);
+      expect(openedUnits, 1);
       expect(openedLeases, 1);
       expect(openedViewings, 1);
     },
@@ -4381,6 +4742,9 @@ class _FakeTanteApi extends TanteApi {
   String? createdUnitNumber;
   int? createdUnitFloorNumber;
   double? createdUnitRent;
+  List<Map<String, dynamic>> rentalUnits = const [];
+  String? rentalUnitsFailure;
+  final List<int> requestedRentalUnitProfiles = [];
   bool failPropertyDetailsOnce = false;
   int propertyDetailsRequests = 0;
   List<Map<String, dynamic>> viewingBookings = const [];
@@ -4442,6 +4806,33 @@ class _FakeTanteApi extends TanteApi {
     String token,
   ) async {
     return const [];
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> getRentalProfileUnits(
+    int rentalProfileId,
+    String token,
+  ) async {
+    requestedRentalUnitProfiles.add(rentalProfileId);
+    if (rentalUnitsFailure != null) {
+      throw TanteApiException(rentalUnitsFailure!);
+    }
+    if (createdUnitNumber != null) {
+      return [
+        {
+          'id': 13,
+          'unitNumber': createdUnitNumber,
+          'propertyName': 'Green Court',
+          'numberOfBedrooms': 1,
+          'numberOfBathrooms': 1,
+          'rentAmount': createdUnitRent,
+          'type': 'FLAT',
+          'status': 'AVAILABLE',
+          'isListed': false,
+        },
+      ];
+    }
+    return rentalUnits;
   }
 
   @override
@@ -4904,26 +5295,43 @@ class _FakeTanteApi extends TanteApi {
 class _RentalUnitFlowApi extends _FakeTanteApi {
   bool withoutBuildings = false;
   bool withoutProperties = false;
+  bool multipleSearchPages = false;
+  bool failPropertySearch = false;
+  Completer<PropertySearchPage>? pendingPropertySearch;
+  final propertySearchRequests = <(String, int)>[];
   int? createdPropertyIdForBuilding;
   int? createdPropertyRentalProfileId;
   String? createdBuildingName;
 
   @override
-  Future<List<Map<String, dynamic>>> getProperties(
-    int rentalProfileId,
-    String token,
-  ) async {
-    if (withoutProperties) return const [];
-    return [
-      {
-        'id': 5,
-        'name': 'Green Court',
-        'type': 'COMPOUND',
-        'location': {
-          'address': {'city': 'Dar es Salaam'},
-        },
-      },
-    ];
+  Future<PropertySearchPage> searchProperties({
+    required String query,
+    required int page,
+    required String token,
+  }) async {
+    propertySearchRequests.add((query, page));
+    if (pendingPropertySearch != null) return pendingPropertySearch!.future;
+    if (failPropertySearch) throw const TanteApiException('Search failed');
+    final items = withoutProperties
+        ? <Map<String, dynamic>>[]
+        : <Map<String, dynamic>>[
+            {
+              'id': page == 0 ? 5 : 6,
+              'name': page == 0 ? 'Green Court' : 'Other Court',
+              'type': 'COMPOUND',
+              'location': {
+                'address': {'city': 'Dar es Salaam'},
+              },
+            },
+          ];
+    return PropertySearchPage(
+      items: items,
+      page: page,
+      totalPages: multipleSearchPages ? 2 : 1,
+      totalElements: multipleSearchPages ? 21 : items.length,
+      hasNext: multipleSearchPages && page == 0,
+      hasPrevious: page > 0,
+    );
   }
 
   @override

@@ -135,6 +135,24 @@ class RentalListingsPage {
   final int totalElements;
 }
 
+class PropertySearchPage {
+  const PropertySearchPage({
+    required this.items,
+    required this.page,
+    required this.totalPages,
+    required this.totalElements,
+    required this.hasNext,
+    required this.hasPrevious,
+  });
+
+  final List<Map<String, dynamic>> items;
+  final int page;
+  final int totalPages;
+  final int totalElements;
+  final bool hasNext;
+  final bool hasPrevious;
+}
+
 class RentalUnitImage {
   const RentalUnitImage({
     required this.id,
@@ -981,6 +999,71 @@ class TanteApi {
         .cast<Map>()
         .map((property) => Map<String, dynamic>.from(property))
         .toList();
+  }
+
+  Future<List<Map<String, dynamic>>> getRentalProfileUnits(
+    int rentalProfileId,
+    String token,
+  ) async {
+    final result = await _request(
+      'GET',
+      '$propertyApiBaseUrl/v1/units/rental-profile/$rentalProfileId',
+      token: token,
+    );
+    if (result is! List || result.any((unit) => unit is! Map)) {
+      throw const TanteApiException(
+        'The property service returned an invalid rental unit list.',
+      );
+    }
+    return result.map((unit) {
+      final parsed = Map<String, dynamic>.from(unit as Map);
+      final id = _int(parsed['id']);
+      final images = parsed['images'];
+      if (id == null ||
+          id <= 0 ||
+          (images != null &&
+              (images is! List || images.any((image) => image is! Map)))) {
+        throw const TanteApiException(
+          'The property service returned an invalid rental unit.',
+        );
+      }
+      return parsed;
+    }).toList();
+  }
+
+  Future<PropertySearchPage> searchProperties({
+    required String query,
+    required int page,
+    required String token,
+  }) async {
+    final keyword = query.trim();
+    if (keyword.isEmpty || page < 0) {
+      throw const TanteApiException('Enter a search term and a valid page.');
+    }
+    final uri = Uri.parse('$propertyApiBaseUrl/v1/properties/search').replace(
+      queryParameters: {'query': keyword, 'page': '$page', 'size': '20'},
+    );
+    final result = await _request('GET', uri.toString(), token: token);
+    if (result is! Map ||
+        result['items'] is! List ||
+        (result['items'] as List).any((item) => item is! Map) ||
+        result['hasNext'] is! bool ||
+        result['hasPrevious'] is! bool) {
+      throw const TanteApiException(
+        'The property service returned an invalid search response.',
+      );
+    }
+    final data = Map<String, dynamic>.from(result);
+    return PropertySearchPage(
+      items: (data['items'] as List)
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .toList(),
+      page: _requiredInt(data, 'page'),
+      totalPages: _requiredInt(data, 'totalPages'),
+      totalElements: _requiredInt(data, 'totalElements'),
+      hasNext: data['hasNext'] as bool,
+      hasPrevious: data['hasPrevious'] as bool,
+    );
   }
 
   Future<List<LeaseUnitOption>> getAvailableLeaseUnits(

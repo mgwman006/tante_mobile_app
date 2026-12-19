@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:tante/features/landlord/dialogs/create_rental_profile_dialog.dart';
 import 'package:tante/features/landlord/pages/create_property_page.dart';
 import 'package:tante/features/landlord/pages/create_unit_page.dart';
+import 'package:tante/features/landlord/pages/landlord_units_page.dart';
 import 'package:tante/features/landlord/rental_profile_utils.dart';
 import 'package:tante/features/landlord/widgets/image_manager.dart';
 import 'package:tante/features/landlord/widgets/rental_profile_switcher.dart';
@@ -14,11 +15,15 @@ class CreateRentalUnitFlowPage extends StatefulWidget {
     required this.session,
     required this.api,
     this.pickImages,
+    this.initialRentalProfileId,
+    this.returnToUnits = false,
   });
 
   final AuthSession session;
   final TanteApi api;
   final ImageFilesPicker? pickImages;
+  final int? initialRentalProfileId;
+  final bool returnToUnits;
 
   @override
   State<CreateRentalUnitFlowPage> createState() =>
@@ -26,26 +31,33 @@ class CreateRentalUnitFlowPage extends StatefulWidget {
 }
 
 class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
+  final _searchController = TextEditingController();
   List<Map<String, dynamic>> _profiles = const [];
-  List<Map<String, dynamic>> _properties = const [];
+  PropertySearchPage? _propertyResults;
   List<Map<String, dynamic>> _buildings = const [];
   Map<String, dynamic>? _profile;
   Map<String, dynamic>? _property;
   Map<String, dynamic>? _building;
   Map<String, dynamic>? _createdUnit;
-  String _search = '';
   String? _error;
   bool _loading = true;
   bool _loadingProperties = false;
   bool _loadingBuildings = false;
   bool _creatingBuilding = false;
   int _step = 0;
+  int _searchGeneration = 0;
   int? _floorNumber;
 
   @override
   void initState() {
     super.initState();
     _loadProfiles();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadProfiles() async {
@@ -57,9 +69,21 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
       final profiles = await widget.api.getRentalProfiles(widget.session);
       if (!mounted) return;
       _profiles = profiles;
-      if (profiles.isNotEmpty) {
+      if (widget.initialRentalProfileId != null) {
+        _profile = profiles
+            .where(
+              (profile) =>
+                  rentalProfileIdFrom(profile['id']) ==
+                  widget.initialRentalProfileId,
+            )
+            .firstOrNull;
+        if (_profile == null) {
+          throw const TanteApiException(
+            'The selected rental profile is no longer available.',
+          );
+        }
+      } else if (profiles.isNotEmpty) {
         _profile = profiles.first;
-        await _loadProperties();
       }
       if (mounted) setState(() => _loading = false);
     } on TanteApiException catch (error) {
@@ -72,39 +96,58 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
     }
   }
 
-  Future<void> _loadProperties() async {
-    final profileId = rentalProfileIdFrom(_profile?['id']);
-    if (profileId == null) {
-      setState(() => _error = 'The selected rental profile is invalid.');
+  Future<void> _searchProperties({int page = 0}) async {
+    final query = _searchController.text.trim();
+    if (query.isEmpty) {
+      setState(() => _error = 'Enter a property name or location to search.');
       return;
     }
+    final generation = ++_searchGeneration;
     setState(() {
       _loadingProperties = true;
       _error = null;
     });
     try {
-      final properties = await widget.api.getProperties(
-        profileId,
-        widget.session.token,
+      final results = await widget.api.searchProperties(
+        query: query,
+        page: page,
+        token: widget.session.token,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _searchGeneration) return;
       setState(() {
-        _properties = properties;
-        _property = null;
-        _building = null;
-        _buildings = const [];
-        _floorNumber = null;
-        _step = 0;
+        _propertyResults = results;
         _loadingProperties = false;
       });
     } on TanteApiException catch (error) {
-      if (mounted) {
+      if (mounted && generation == _searchGeneration) {
         setState(() {
           _error = error.message;
           _loadingProperties = false;
         });
       }
     }
+  }
+
+  void _searchChanged(String value) {
+    _searchGeneration++;
+    setState(() {
+      _propertyResults = null;
+      _loadingProperties = false;
+      _error = null;
+    });
+  }
+
+  void _resetLocation() {
+    _searchGeneration++;
+    _searchController.clear();
+    _propertyResults = null;
+    _property = null;
+    _building = null;
+    _buildings = const [];
+    _floorNumber = null;
+    _loadingProperties = false;
+    _step = 0;
+    _error = null;
   }
 
   Future<void> _createProfile() async {
@@ -117,8 +160,8 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
     setState(() {
       _profiles = [..._profiles, profile];
       _profile = profile;
+      _resetLocation();
     });
-    await _loadProperties();
   }
 
   Future<void> _switchProfile() async {
@@ -132,8 +175,10 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
       await _createProfile();
       return;
     }
-    setState(() => _profile = profile);
-    await _loadProperties();
+    setState(() {
+      _profile = profile;
+      _resetLocation();
+    });
   }
 
   Future<void> _createProperty() async {
@@ -158,11 +203,9 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
       return;
     }
     setState(() {
-      _properties = [..._properties, property];
+      _resetLocation();
       _property = property;
-      _search = '';
     });
-    await _openBuildingStep();
   }
 
   Future<void> _selectProperty(Map<String, dynamic> property) async {
@@ -444,7 +487,7 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
             ),
             icon: const Icon(Icons.apps_rounded),
           ),
-          if (_profiles.length > 1)
+          if (_profiles.length > 1 && !widget.returnToUnits)
             IconButton(
               tooltip: 'Switch rental profile',
               onPressed: _switchProfile,
@@ -496,21 +539,11 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
   }
 
   Widget _propertyStep() {
-    final query = _search.trim().toLowerCase();
-    final filtered = _properties.where((property) {
-      if (query.isEmpty) return true;
-      final location = property['location'];
-      final address = location is Map ? location['address'] : null;
-      return [
-        property['name'],
-        property['type'],
-        location is Map ? location['name'] : null,
-        if (address is Map) ...address.values,
-        if (address is String) address,
-      ].whereType<Object>().any(
-        (value) => value.toString().toLowerCase().contains(query),
-      );
-    }).toList();
+    final results = _propertyResults;
+    final selectedOutsideResults =
+        _property != null &&
+        !(results?.items.any((item) => item['id'] == _property!['id']) ??
+            false);
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
       children: [
@@ -520,44 +553,62 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
         ),
         const SizedBox(height: 16),
         TextField(
+          controller: _searchController,
+          textInputAction: TextInputAction.search,
           decoration: const InputDecoration(
             labelText: 'Search properties',
+            hintText: 'Property name or location',
             prefixIcon: Icon(Icons.search_rounded),
           ),
-          onChanged: (value) => setState(() => _search = value),
+          onChanged: _searchChanged,
+          onSubmitted: (_) => _searchProperties(),
+        ),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          onPressed: _loadingProperties ? null : _searchProperties,
+          icon: const Icon(Icons.search),
+          label: const Text('Search'),
         ),
         const SizedBox(height: 12),
+        if (selectedOutsideResults) ...[
+          const Text('Selected property'),
+          _propertyTile(_property!),
+          const SizedBox(height: 8),
+        ],
         if (_loadingProperties)
           const Center(child: CircularProgressIndicator())
-        else if (filtered.isEmpty)
-          Card(
+        else if (results != null && results.items.isEmpty)
+          const Card(
             child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Text(
-                _properties.isEmpty
-                    ? 'No properties yet. Create one to get started.'
-                    : 'No properties match your search.',
-              ),
+              padding: EdgeInsets.all(18),
+              child: Text('No properties match your search.'),
             ),
           )
-        else
-          ...filtered.map((property) {
-            final selected = _property?['id'] == property['id'];
-            return Card(
-              child: ListTile(
-                leading: const CircleAvatar(
-                  child: Icon(Icons.apartment_rounded),
-                ),
-                title: Text(property['name']?.toString() ?? 'Property'),
-                subtitle: Text(_propertyAddress(property)),
-                trailing: selected
-                    ? const Icon(Icons.check_circle, color: Colors.green)
-                    : const Icon(Icons.chevron_right),
-                selected: selected,
-                onTap: () => _selectProperty(property),
+        else if (results != null)
+          ...results.items.map(_propertyTile),
+        if (results != null && results.totalPages > 1)
+          Row(
+            children: [
+              TextButton(
+                onPressed: !_loadingProperties && results.hasPrevious
+                    ? () => _searchProperties(page: results.page - 1)
+                    : null,
+                child: const Text('Previous'),
               ),
-            );
-          }),
+              Expanded(
+                child: Text(
+                  'Page ${results.page + 1} of ${results.totalPages}',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              TextButton(
+                onPressed: !_loadingProperties && results.hasNext
+                    ? () => _searchProperties(page: results.page + 1)
+                    : null,
+                child: const Text('Next'),
+              ),
+            ],
+          ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: _createProperty,
@@ -565,6 +616,22 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
           label: const Text('Create property'),
         ),
       ],
+    );
+  }
+
+  Widget _propertyTile(Map<String, dynamic> property) {
+    final selected = _property?['id'] == property['id'];
+    return Card(
+      child: ListTile(
+        leading: const CircleAvatar(child: Icon(Icons.apartment_rounded)),
+        title: Text(property['name']?.toString() ?? 'Property'),
+        subtitle: Text(_propertyAddress(property)),
+        trailing: selected
+            ? const Icon(Icons.check_circle, color: Colors.green)
+            : const Icon(Icons.chevron_right),
+        selected: selected,
+        onTap: () => _selectProperty(property),
+      ),
     );
   }
 
@@ -766,7 +833,33 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
             ),
             const SizedBox(height: 24),
             FilledButton(
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () {
+                if (widget.returnToUnits) {
+                  Navigator.of(context).pop(true);
+                  return;
+                }
+                final profileId = rentalProfileIdFrom(_profile?['id']);
+                if (profileId == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('The selected rental profile is invalid.'),
+                    ),
+                  );
+                  return;
+                }
+                Navigator.of(context).pushReplacement(
+                  MaterialPageRoute<void>(
+                    builder: (_) => LandlordUnitsPage(
+                      api: widget.api,
+                      session: widget.session,
+                      rentalProfileId: profileId,
+                      profileName:
+                          _profile?['name']?.toString() ?? 'Rental profile',
+                      pickImages: widget.pickImages,
+                    ),
+                  ),
+                );
+              },
               child: const Text('Done'),
             ),
           ],

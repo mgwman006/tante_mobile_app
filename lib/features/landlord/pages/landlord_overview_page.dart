@@ -8,26 +8,34 @@ class LandlordOverviewPage extends StatefulWidget {
     super.key,
     required this.profileName,
     required this.propertyCount,
+    required this.unitCount,
     required this.leaseCount,
     required this.viewingCount,
     required this.onOpenProperties,
+    required this.onOpenUnits,
     required this.onOpenLeases,
     required this.onOpenViewings,
     this.api,
     this.rentalProfileId,
     this.token,
+    this.unitCountError,
+    this.onRetryUnitCount,
   });
 
   final String profileName;
   final int propertyCount;
+  final int? unitCount;
   final int leaseCount;
   final int viewingCount;
   final VoidCallback onOpenProperties;
+  final VoidCallback onOpenUnits;
   final VoidCallback onOpenLeases;
   final VoidCallback onOpenViewings;
   final TanteApi? api;
   final int? rentalProfileId;
   final String? token;
+  final String? unitCountError;
+  final VoidCallback? onRetryUnitCount;
 
   @override
   State<LandlordOverviewPage> createState() => _LandlordOverviewPageState();
@@ -125,6 +133,28 @@ class _LandlordOverviewPageState extends State<LandlordOverviewPage> {
           icon: Icons.apartment_rounded,
           onTap: widget.onOpenProperties,
         ),
+        LandlordMetricCard(
+          label: 'Rental units',
+          value:
+              widget.unitCount?.toString() ??
+              (widget.unitCountError == null ? '...' : 'Unavailable'),
+          icon: Icons.home_work_outlined,
+          onTap: widget.onOpenUnits,
+        ),
+        if (widget.unitCountError != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(widget.unitCountError!),
+                TextButton(
+                  onPressed: widget.onRetryUnitCount,
+                  child: const Text('Retry unit count'),
+                ),
+              ],
+            ),
+          ),
         LandlordMetricCard(
           label: 'Leases',
           value: '${widget.leaseCount}',
