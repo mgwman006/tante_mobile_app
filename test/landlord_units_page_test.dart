@@ -117,7 +117,7 @@ void main() {
   testWidgets('loads, surfaces error, retries and refreshes', (tester) async {
     final api = FakeUnitsApi()..pending = Completer();
     await tester.pumpWidget(page(api));
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsWidgets);
     api.pending!.completeError(const TanteApiException('Units unavailable'));
     api.pending = null;
     await tester.pumpAndSettle();
@@ -127,7 +127,7 @@ void main() {
     expect(find.text('Green Court | Unit A1'), findsOneWidget);
     expect(api.requestedProfiles, [7, 7]);
     expect(api.tokens, ['token', 'token']);
-    await tester.tap(find.text('Refresh'));
+    await tester.tap(find.byTooltip('Refresh'));
     await tester.pumpAndSettle();
     expect(api.calls, 3);
   });
@@ -157,7 +157,17 @@ void main() {
     final api = FakeUnitsApi();
     await tester.pumpWidget(page(api));
     await tester.pumpAndSettle();
-    expect(find.text('Manage every unit for My rentals.'), findsOneWidget);
+    expect(find.text('Manage every unit for My rentals.'), findsNothing);
+    expect(find.byTooltip('Refresh'), findsOneWidget);
+    final addButton = tester.getRect(
+      find.ancestor(
+        of: find.text('Add rental unit'),
+        matching: find.byType(FilledButton),
+      ),
+    );
+    final searchField = tester.getSize(find.byType(TextField));
+    expect(addButton.height, lessThanOrEqualTo(48));
+    expect(searchField.height, lessThan(56));
     expect(find.text('AVAILABLE'), findsOneWidget);
     expect(find.text('Palm Road, Kinondoni, Dar'), findsOneWidget);
     expect(find.text('self contained'), findsOneWidget);
@@ -185,7 +195,7 @@ void main() {
       findsOneWidget,
     );
     api.units = [unit()];
-    await tester.tap(find.text('Refresh'));
+    await tester.tap(find.byTooltip('Refresh'));
     await tester.pumpAndSettle();
     api.advertiseError = 'Cannot advertise';
     await tester.ensureVisible(find.text('Advertise'));

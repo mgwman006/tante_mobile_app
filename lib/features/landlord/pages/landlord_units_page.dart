@@ -188,6 +188,16 @@ class _LandlordUnitsPageState extends State<LandlordUnitsPage> {
         title: const Text('Rental units'),
         actions: [
           IconButton(
+            tooltip: 'Refresh',
+            onPressed: _loading || _updating.isNotEmpty ? null : _load,
+            icon: _loading
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh_rounded),
+          ),
+          IconButton(
             tooltip: 'Switch service',
             onPressed: () => showServiceSwitcher(
               context: context,
@@ -204,33 +214,31 @@ class _LandlordUnitsPageState extends State<LandlordUnitsPage> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
           children: [
-            Text(
-              'Manage every unit for ${widget.profileName}.',
-              style: Theme.of(context).textTheme.bodyLarge,
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 10,
-              runSpacing: 8,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: _loading || _updating.isNotEmpty ? null : _load,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Refresh'),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
+                onPressed: _updating.isNotEmpty ? null : _addUnit,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  visualDensity: VisualDensity.compact,
+                  textStyle: const TextStyle(fontSize: 13),
                 ),
-                FilledButton.icon(
-                  onPressed: _updating.isNotEmpty ? null : _addUnit,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add rental unit'),
-                ),
-              ],
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Add rental unit'),
+              ),
             ),
             const SizedBox(height: 16),
             TextField(
               decoration: const InputDecoration(
                 labelText: 'Search units',
                 hintText: 'Unit, property, type, or location',
-                prefixIcon: Icon(Icons.search),
+                prefixIcon: Icon(Icons.search, size: 20),
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
                 border: OutlineInputBorder(),
               ),
               onChanged: (value) => setState(() => _search = value),
