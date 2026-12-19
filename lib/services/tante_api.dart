@@ -542,6 +542,7 @@ class TanteApi {
     required String type,
     int? roomSize,
     String? sizeUnit,
+    int? floorNumber,
   }) async {
     final result = await _request(
       'POST',
@@ -558,9 +559,10 @@ class TanteApi {
         'status': 'AVAILABLE',
         'roomSize': ?roomSize,
         'sizeUnit': ?_nonEmpty(sizeUnit),
+        'floorNumber': ?floorNumber,
       },
     );
-    if (result is! Map) {
+    if (result is! Map || _int(result['id']) == null) {
       throw const TanteApiException(
         'The property service returned an invalid created unit.',
       );
@@ -932,6 +934,35 @@ class TanteApi {
     return Map<String, dynamic>.from(result);
   }
 
+  Future<Map<String, dynamic>> createBuilding({
+    required int propertyId,
+    required String token,
+    required String name,
+    required int number,
+    required int numberOfFloors,
+    required int createdByUserId,
+    String? description,
+  }) async {
+    final result = await _request(
+      'POST',
+      '$propertyApiBaseUrl/v1/buildings/property/$propertyId',
+      token: token,
+      body: {
+        'name': name.trim(),
+        'number': number,
+        'numberOfFloors': numberOfFloors,
+        'createdByUserId': createdByUserId,
+        'description': ?_nonEmpty(description),
+      },
+    );
+    if (result is! Map || _int(result['id']) == null) {
+      throw const TanteApiException(
+        'The property service returned an invalid created building.',
+      );
+    }
+    return Map<String, dynamic>.from(result);
+  }
+
   Future<List<Map<String, dynamic>>> getProperties(
     int rentalProfileId,
     String token,
@@ -941,7 +972,15 @@ class TanteApi {
       '$propertyApiBaseUrl/v1/properties/rental-profile/$rentalProfileId',
       token: token,
     );
-    return _maps(result);
+    if (result is! List || result.any((property) => property is! Map)) {
+      throw const TanteApiException(
+        'The property service returned an invalid property list.',
+      );
+    }
+    return result
+        .cast<Map>()
+        .map((property) => Map<String, dynamic>.from(property))
+        .toList();
   }
 
   Future<List<LeaseUnitOption>> getAvailableLeaseUnits(

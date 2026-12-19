@@ -116,6 +116,28 @@ class _ListingsPageState extends State<ListingsPage> {
     _loadListings();
   }
 
+  void _startRentalUnitFlow() {
+    final controller = SessionScope.maybeOf(context);
+    final session = controller?.session;
+    if (session == null) {
+      Navigator.pushNamed(
+        context,
+        '/login',
+        arguments: const LoginRouteArgs(
+          redirectRole: 'Landlord',
+          redirectRoute: '/create-rental-unit',
+        ),
+      );
+      return;
+    }
+    final landlordSession = sessionWithRole(session, 'Landlord');
+    Navigator.pushNamed(
+      context,
+      '/create-rental-unit',
+      arguments: landlordSession,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final totalPages = (_totalElements / 12).ceil();
@@ -135,6 +157,11 @@ class _ListingsPageState extends State<ListingsPage> {
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
+          TextButton.icon(
+            onPressed: _startRentalUnitFlow,
+            icon: const Icon(Icons.add_home_work_outlined),
+            label: const Text('Add home'),
+          ),
           Builder(
             builder: (context) {
               final session = SessionScope.maybeOf(context)?.session;
@@ -274,141 +301,180 @@ class _ListingsPageState extends State<ListingsPage> {
   }
 
   Widget _buildFilters() {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            TextField(
-              controller: _locationController,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _applyFilters(),
-              decoration: const InputDecoration(
-                labelText: 'Location',
-                hintText: 'Any location',
-                prefixIcon: Icon(Icons.location_on_outlined),
-              ),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: _type,
-              decoration: const InputDecoration(labelText: 'Unit type'),
-              items: const [
-                DropdownMenuItem(value: '', child: Text('Any type')),
-                DropdownMenuItem(value: 'FLAT', child: Text('Flat')),
-                DropdownMenuItem(value: 'HOUSE', child: Text('House')),
-                DropdownMenuItem(value: 'ROOM', child: Text('Room')),
-                DropdownMenuItem(value: 'OFFICE', child: Text('Office')),
-                DropdownMenuItem(value: 'SHOP', child: Text('Shop')),
-              ],
-              onChanged: (value) => setState(() => _type = value ?? ''),
-            ),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => setState(
-                  () => _showAdvancedFilters = !_showAdvancedFilters,
-                ),
-                icon: Icon(
-                  _showAdvancedFilters
-                      ? Icons.filter_list_off_rounded
-                      : Icons.filter_list_rounded,
-                ),
-                label: Text(
-                  _showAdvancedFilters ? 'Fewer filters' : 'More filters',
+    final theme = Theme.of(context);
+    final fieldStyle = theme.textTheme.bodyMedium;
+    return Theme(
+      data: theme.copyWith(
+        inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 12,
+          ),
+          labelStyle: const TextStyle(fontSize: 13),
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 40,
+            minHeight: 40,
+          ),
+        ),
+      ),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            children: [
+              TextField(
+                controller: _locationController,
+                style: fieldStyle,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _applyFilters(),
+                decoration: const InputDecoration(
+                  labelText: 'Location',
+                  hintText: 'Any location',
+                  prefixIcon: Icon(Icons.location_on_outlined, size: 20),
                 ),
               ),
-            ),
-            if (_showAdvancedFilters) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               DropdownButtonFormField<String>(
-                initialValue: _minBedrooms,
-                decoration: const InputDecoration(labelText: 'Bedrooms'),
+                initialValue: _type,
+                style: fieldStyle,
+                decoration: const InputDecoration(labelText: 'Unit type'),
                 items: const [
-                  DropdownMenuItem(value: '', child: Text('Any')),
-                  DropdownMenuItem(value: '1', child: Text('1+')),
-                  DropdownMenuItem(value: '2', child: Text('2+')),
-                  DropdownMenuItem(value: '3', child: Text('3+')),
-                  DropdownMenuItem(value: '4', child: Text('4+')),
-                  DropdownMenuItem(value: '5', child: Text('5+')),
+                  DropdownMenuItem(value: '', child: Text('Any type')),
+                  DropdownMenuItem(value: 'FLAT', child: Text('Flat')),
+                  DropdownMenuItem(value: 'HOUSE', child: Text('House')),
+                  DropdownMenuItem(value: 'ROOM', child: Text('Room')),
+                  DropdownMenuItem(value: 'OFFICE', child: Text('Office')),
+                  DropdownMenuItem(value: 'SHOP', child: Text('Shop')),
                 ],
-                onChanged: (value) =>
-                    setState(() => _minBedrooms = value ?? ''),
+                onChanged: (value) => setState(() => _type = value ?? ''),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 40),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    textStyle: const TextStyle(fontSize: 13),
+                    iconSize: 18,
+                  ),
+                  onPressed: () => setState(
+                    () => _showAdvancedFilters = !_showAdvancedFilters,
+                  ),
+                  icon: Icon(
+                    _showAdvancedFilters
+                        ? Icons.filter_list_off_rounded
+                        : Icons.filter_list_rounded,
+                  ),
+                  label: Text(
+                    _showAdvancedFilters ? 'Fewer filters' : 'More filters',
+                  ),
+                ),
+              ),
+              if (_showAdvancedFilters) ...[
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: _minBedrooms,
+                  style: fieldStyle,
+                  decoration: const InputDecoration(labelText: 'Bedrooms'),
+                  items: const [
+                    DropdownMenuItem(value: '', child: Text('Any')),
+                    DropdownMenuItem(value: '1', child: Text('1+')),
+                    DropdownMenuItem(value: '2', child: Text('2+')),
+                    DropdownMenuItem(value: '3', child: Text('3+')),
+                    DropdownMenuItem(value: '4', child: Text('4+')),
+                    DropdownMenuItem(value: '5', child: Text('5+')),
+                  ],
+                  onChanged: (value) =>
+                      setState(() => _minBedrooms = value ?? ''),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _minRentController,
+                        style: fieldStyle,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        decoration: const InputDecoration(
+                          labelText: 'Min. rent (TZS)',
+                          hintText: '0',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _maxRentController,
+                        style: fieldStyle,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        decoration: const InputDecoration(
+                          labelText: 'Max. rent (TZS)',
+                          hintText: 'No limit',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _direction,
+                  style: fieldStyle,
+                  decoration: const InputDecoration(labelText: 'Sort by'),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'asc',
+                      child: Text('Rent: low to high'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'desc',
+                      child: Text('Rent: high to low'),
+                    ),
+                  ],
+                  onChanged: (value) =>
+                      setState(() => _direction = value ?? 'asc'),
+                ),
+              ],
+              const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
-                      controller: _minRentController,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: const InputDecoration(
-                        labelText: 'Min. rent (TZS)',
-                        hintText: '0',
+                    flex: 1,
+                    child: OutlinedButton(
+                      onPressed: _isLoading ? null : _clearFilters,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        textStyle: const TextStyle(fontSize: 12),
                       ),
+                      child: const Text('Clear filters'),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: TextField(
-                      controller: _maxRentController,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: const InputDecoration(
-                        labelText: 'Max. rent (TZS)',
-                        hintText: 'No limit',
+                    flex: 2,
+                    child: FilledButton.icon(
+                      onPressed: _isLoading ? null : _applyFilters,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        textStyle: const TextStyle(fontSize: 13),
                       ),
+                      icon: const Icon(Icons.search_rounded, size: 18),
+                      label: const Text('Search homes'),
                     ),
                   ),
                 ],
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: _direction,
-                decoration: const InputDecoration(labelText: 'Sort by'),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'asc',
-                    child: Text('Rent: low to high'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'desc',
-                    child: Text('Rent: high to low'),
-                  ),
-                ],
-                onChanged: (value) =>
-                    setState(() => _direction = value ?? 'asc'),
               ),
             ],
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  flex: 1,
-                  child: OutlinedButton(
-                    onPressed: _isLoading ? null : _clearFilters,
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 52),
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      textStyle: const TextStyle(fontSize: 12),
-                    ),
-                    child: const Text('Clear filters'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: FilledButton.icon(
-                    onPressed: _isLoading ? null : _applyFilters,
-                    icon: const Icon(Icons.search_rounded),
-                    label: const Text('Search homes'),
-                  ),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );

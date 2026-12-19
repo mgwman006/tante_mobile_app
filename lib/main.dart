@@ -6,6 +6,7 @@ import 'package:tante/features/listing/listings_page.dart';
 import 'package:tante/features/listing/unit_details_page.dart';
 import 'package:tante/features/auth/create_account_page.dart';
 import 'package:tante/features/auth/complete_user_profile_page.dart';
+import 'package:tante/features/landlord/pages/create_rental_unit_flow_page.dart';
 import 'package:tante/services/session_scope.dart';
 import 'package:tante/services/tante_api.dart';
 import 'package:tante/tante_colors.dart';
@@ -115,6 +116,19 @@ class _MyAppState extends State<MyApp> {
               return MaterialPageRoute<void>(
                 settings: settings,
                 builder: (_) => HomePage(api: api),
+              );
+            case '/create-rental-unit':
+              final arguments = settings.arguments;
+              final session = arguments is AuthSession
+                  ? arguments
+                  : SessionScope.maybeOf(context)?.session;
+              if (session == null) return null;
+              return MaterialPageRoute<void>(
+                settings: settings,
+                builder: (_) => CreateRentalUnitFlowPage(
+                  session: session,
+                  api: api ?? TanteApi(),
+                ),
               );
             case '/login':
               final arguments = settings.arguments;

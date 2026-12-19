@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tante/features/landlord/pages/create_property_page.dart';
+import 'package:tante/features/landlord/pages/create_rental_unit_flow_page.dart';
 import 'package:tante/features/landlord/pages/create_unit_page.dart';
 import 'package:tante/features/landlord/pages/landlord_properties_page.dart';
 import 'package:tante/features/landlord/pages/landlord_overview_page.dart';
@@ -984,6 +985,35 @@ void main() {
     },
   );
 
+  testWidgets('a property with no buildings can add a block on mobile', (
+    tester,
+  ) async {
+    final api = _RentalUnitFlowApi()..withoutBuildings = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PropertyDetailsPage(
+          propertyId: 5,
+          rentalProfileId: 7,
+          api: api,
+          token: 'test-token',
+          createdByUserId: 42,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add building or block').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'New Block');
+    await tester.tap(find.text('Add building'));
+    await tester.pumpAndSettle();
+
+    expect(api.createdPropertyIdForBuilding, 5);
+    expect(api.createdBuildingName, 'New Block');
+    expect(find.text('New Block'), findsOneWidget);
+    expect(find.text('Add unit'), findsOneWidget);
+  });
+
   test('create unit API sends the backend contract', () async {
     late http.Request request;
     final api = TanteApi(
@@ -1011,6 +1041,7 @@ void main() {
       type: 'FLAT',
       roomSize: 90,
       sizeUnit: 'SQM',
+      floorNumber: 2,
     );
     final body = jsonDecode(request.body) as Map<String, dynamic>;
 
@@ -1028,8 +1059,92 @@ void main() {
       'status': 'AVAILABLE',
       'roomSize': 90,
       'sizeUnit': 'SQM',
+      'floorNumber': 2,
     });
     expect(unit['unitNumber'], 'A2');
+  });
+
+  test('create unit API rejects a response without a unit ID', () async {
+    final api = TanteApi(
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {'unitNumber': 'A2'},
+          }),
+          201,
+        ),
+      ),
+    );
+
+    await expectLater(
+      api.createUnit(
+        buildingId: 8,
+        rentalProfileId: 7,
+        token: 'test-token',
+        unitNumber: 'A2',
+        numberOfBedrooms: 1,
+        numberOfBathrooms: 1,
+        numberParkingSpots: 0,
+        rentAmount: 500000,
+        type: 'FLAT',
+      ),
+      throwsA(isA<TanteApiException>()),
+    );
+  });
+
+  test('property list API rejects an invalid response shape', () async {
+    final api = TanteApi(
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {'items': []},
+          }),
+          200,
+        ),
+      ),
+    );
+
+    await expectLater(
+      api.getProperties(7, 'test-token'),
+      throwsA(isA<TanteApiException>()),
+    );
+  });
+
+  test('create building API follows the rent-manager contract', () async {
+    late http.Request request;
+    final api = TanteApi(
+      client: MockClient((incoming) async {
+        request = incoming;
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {'id': 8, 'name': 'Block A', 'numberOfFloors': 3},
+          }),
+          201,
+        );
+      }),
+    );
+
+    final building = await api.createBuilding(
+      propertyId: 5,
+      token: 'test-token',
+      name: ' Block A ',
+      number: 1,
+      numberOfFloors: 3,
+      createdByUserId: 42,
+    );
+
+    expect(request.method, 'POST');
+    expect(request.url.path, '/property-manager/v1/buildings/property/5');
+    expect(jsonDecode(request.body), {
+      'name': 'Block A',
+      'number': 1,
+      'numberOfFloors': 3,
+      'createdByUserId': 42,
+    });
+    expect(building['id'], 8);
   });
 
   testWidgets('building can add a unit and show it in the unit list', (
@@ -1055,9 +1170,19 @@ void main() {
     await tester.ensureVisible(find.text('Create unit'));
     await tester.tap(find.text('Create unit'));
     await tester.pumpAndSettle();
+    expect(find.text('Select a floor.'), findsOneWidget);
+    final floorField = find.byType(DropdownButtonFormField<int>);
+    await tester.ensureVisible(floorField);
+    await tester.tap(floorField);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Floor 2').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create unit'));
+    await tester.pumpAndSettle();
 
     expect(api.createdBuildingId, 8);
     expect(api.createdRentalProfileId, 7);
+    expect(api.createdUnitFloorNumber, 2);
     expect(api.createdUnitNumber, 'A2');
     expect(api.createdUnitRent, 950000);
     expect(find.text('Unit A2'), findsOneWidget);
@@ -1972,6 +2097,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Rent: high to low'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Search homes'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Search homes'));
       await tester.pumpAndSettle();
 
@@ -1987,8 +2114,21 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(MyApp(api: _FakeTanteApi()));
+    final api = _FakeTanteApi();
+    await tester.pumpWidget(MyApp(api: api));
     await tester.pumpAndSettle();
+
+    final location = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.labelText == 'Location',
+    );
+    final unitType = find.byWidgetPredicate(
+      (widget) =>
+          widget is DropdownButtonFormField<String> &&
+          widget.decoration.labelText == 'Unit type',
+    );
+    expect(tester.getSize(location).height, lessThan(56));
+    expect(tester.getSize(unitType).height, lessThan(56));
 
     final clearButton = tester.getRect(
       find.ancestor(
@@ -2005,6 +2145,24 @@ void main() {
 
     expect(clearButton.right, lessThanOrEqualTo(searchButton.left));
     expect(searchButton.right, lessThanOrEqualTo(320));
+    expect(clearButton.height, inInclusiveRange(44, 48));
+    expect(searchButton.height, inInclusiveRange(44, 48));
+
+    await tester.enterText(location, 'Dar');
+    tester.testTextInput.hide();
+    await tester.tap(unitType);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('House').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Search homes'));
+    await tester.pumpAndSettle();
+    expect(api.requestedListingLocation, 'Dar');
+    expect(api.requestedListingType, 'HOUSE');
+
+    await tester.tap(find.text('Clear filters'));
+    await tester.pumpAndSettle();
+    expect(api.requestedListingLocation, '');
+    expect(api.requestedListingType, '');
     expect(tester.takeException(), isNull);
   });
 
@@ -2064,6 +2222,210 @@ void main() {
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.text('Search homes'), findsOneWidget);
+  });
+
+  testWidgets(
+    'listing page rental-unit action prompts signed-out users to log in',
+    (tester) async {
+      final api = _FakeTanteApi();
+      await tester.pumpWidget(MyApp(api: api));
+      await tester.pumpAndSettle();
+      expect(
+        find.ancestor(of: find.text('Add home'), matching: find.byType(AppBar)),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Add home'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Welcome to Tante'), findsOneWidget);
+      expect(find.text('Log in'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).at(0), '+255712345678');
+      await tester.enterText(find.byType(TextFormField).at(1), 'password');
+      await tester.tap(find.text('Log in'));
+      await tester.pumpAndSettle();
+
+      expect(api.signInRole, 'Landlord');
+      expect(find.text('Step 1 of 3 · Choose property'), findsOneWidget);
+      expect(
+        find.text('No properties yet. Create one to get started.'),
+        findsOneWidget,
+      );
+      expect(find.text('Create property'), findsOneWidget);
+    },
+  );
+
+  testWidgets('listing Add home action opens the wizard and creates a unit', (
+    tester,
+  ) async {
+    final api = _RentalUnitFlowApi();
+    final controller = SessionController()
+      ..setSession(
+        const AuthSession(
+          phoneNumber: '+255712345678',
+          token: 'test-token',
+          userId: 42,
+          role: 'Tenant',
+        ),
+      );
+    await tester.pumpWidget(
+      SessionScope(
+        controller: controller,
+        child: MaterialApp(
+          home: ListingsPage(api: api),
+          onGenerateRoute: (settings) {
+            if (settings.name == '/create-rental-unit') {
+              final session = settings.arguments;
+              if (session is! AuthSession) return null;
+              return MaterialPageRoute<void>(
+                settings: settings,
+                builder: (_) =>
+                    CreateRentalUnitFlowPage(session: session, api: api),
+              );
+            }
+            return null;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add home'));
+    await tester.pumpAndSettle();
+    expect(controller.session?.role, 'Tenant');
+    expect(find.text('Step 1 of 3 · Choose property'), findsOneWidget);
+    await tester.tap(find.text('Green Court'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Step 2 of 3 · Choose building'), findsOneWidget);
+    await tester.tap(find.text('Block A'));
+    await tester.pumpAndSettle();
+    final floorField = find.byType(DropdownButtonFormField<int>);
+    expect(floorField, findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.ancestor(
+              of: find.text('Continue'),
+              matching: find.byType(FilledButton),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(find.text('Step 2 of 3 · Choose building'), findsOneWidget);
+    await tester.ensureVisible(floorField);
+    await tester.tap(floorField);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Floor 2').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('new-unit-number')),
+      'B12',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('new-unit-rent')),
+      '620000',
+    );
+    await tester.tap(find.text('Create unit'));
+    await tester.pumpAndSettle();
+
+    expect(api.createdUnitNumber, 'B12');
+    expect(api.createdBuildingId, 8);
+    expect(api.createdRentalProfileId, 7);
+    expect(api.createdUnitFloorNumber, 2);
+    expect(find.text('Home added'), findsOneWidget);
+    expect(find.text('Unit B12 is ready in Green Court.'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Homes for rent'), findsOneWidget);
+    expect(controller.session?.role, 'Tenant');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('rental-unit wizard can create a property from step one', (
+    tester,
+  ) async {
+    final api = _RentalUnitFlowApi()
+      ..withoutProperties = true
+      ..withoutBuildings = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CreateRentalUnitFlowPage(
+          session: const AuthSession(
+            phoneNumber: '+255712345678',
+            token: 'test-token',
+            userId: 42,
+            role: 'Landlord',
+          ),
+          api: api,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('No properties yet. Create one to get started.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Create property'));
+    await tester.pumpAndSettle();
+    await _enterPropertyText(tester, 'property-name-field', 'New Home');
+    await _enterPropertyText(tester, 'property-street-field', 'Main Street');
+    await _enterPropertyText(tester, 'property-city-field', 'Dar es Salaam');
+    await _enterPropertyText(tester, 'property-region-field', 'Coast');
+    await _enterPropertyText(tester, 'property-country-field', 'Tanzania');
+    await tester.ensureVisible(find.text('Create property'));
+    await tester.tap(find.text('Create property'));
+    await tester.pumpAndSettle();
+
+    expect(api.createdPropertyRentalProfileId, 7);
+    expect(find.text('Step 2 of 3 · Choose building'), findsOneWidget);
+    expect(
+      find.text('There are no buildings yet. Add a block to continue.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('rental-unit wizard can add a building when property has none', (
+    tester,
+  ) async {
+    final api = _RentalUnitFlowApi()..withoutBuildings = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CreateRentalUnitFlowPage(
+          session: const AuthSession(
+            phoneNumber: '+255712345678',
+            token: 'test-token',
+            userId: 42,
+            role: 'Landlord',
+          ),
+          api: api,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Green Court'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add building or block'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'New Block');
+    await tester.tap(find.text('Add building'));
+    await tester.pumpAndSettle();
+
+    expect(api.createdPropertyIdForBuilding, 5);
+    expect(api.createdBuildingName, 'New Block');
+    expect(find.text('Step 2 of 3 · Choose building'), findsOneWidget);
+    expect(find.text('New Block'), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('new-unit-number')), findsOneWidget);
   });
 
   testWidgets('tenant home finishes loading the backend tenant profile', (
@@ -3997,7 +4359,10 @@ Future<void> _submitViewingRequest(WidgetTester tester) async {
 }
 
 class _FakeTanteApi extends TanteApi {
+  String? signInRole;
   String? requestedListingDirection;
+  String? requestedListingLocation;
+  String? requestedListingType;
   int? requestedUnitId;
   int? requestedRequesterId;
   String? requestedPhoneNumber;
@@ -4014,6 +4379,7 @@ class _FakeTanteApi extends TanteApi {
   int? recordedPaymentUserId;
   String? recordedPaymentReference;
   String? createdUnitNumber;
+  int? createdUnitFloorNumber;
   double? createdUnitRent;
   bool failPropertyDetailsOnce = false;
   int propertyDetailsRequests = 0;
@@ -4198,6 +4564,8 @@ class _FakeTanteApi extends TanteApi {
     String direction = 'asc',
   }) async {
     requestedListingDirection = direction;
+    requestedListingLocation = location;
+    requestedListingType = type;
     return const RentalListingsPage(
       items: [
         RentalListing(
@@ -4328,6 +4696,7 @@ class _FakeTanteApi extends TanteApi {
     required String password,
     required String role,
   }) async {
+    signInRole = role;
     return AuthSession(
       phoneNumber: phoneNumber,
       token: 'test-token',
@@ -4412,11 +4781,13 @@ class _FakeTanteApi extends TanteApi {
     required String type,
     int? roomSize,
     String? sizeUnit,
+    int? floorNumber,
   }) async {
     createdBuildingId = buildingId;
     createdRentalProfileId = rentalProfileId;
     createdUnitNumber = unitNumber;
     createdUnitRent = rentAmount;
+    createdUnitFloorNumber = floorNumber;
     return {
       'id': 13,
       'unitNumber': unitNumber,
@@ -4527,5 +4898,101 @@ class _FakeTanteApi extends TanteApi {
         .map((item) => item['id'] == bookingId ? updated : item)
         .toList();
     return updated;
+  }
+}
+
+class _RentalUnitFlowApi extends _FakeTanteApi {
+  bool withoutBuildings = false;
+  bool withoutProperties = false;
+  int? createdPropertyIdForBuilding;
+  int? createdPropertyRentalProfileId;
+  String? createdBuildingName;
+
+  @override
+  Future<List<Map<String, dynamic>>> getProperties(
+    int rentalProfileId,
+    String token,
+  ) async {
+    if (withoutProperties) return const [];
+    return [
+      {
+        'id': 5,
+        'name': 'Green Court',
+        'type': 'COMPOUND',
+        'location': {
+          'address': {'city': 'Dar es Salaam'},
+        },
+      },
+    ];
+  }
+
+  @override
+  Future<Map<String, dynamic>> createProperty({
+    required int rentalProfileId,
+    required int createdByUserId,
+    required String token,
+    required String name,
+    required String type,
+    required int numberOfBuildings,
+    required Map<String, dynamic> address,
+    String? description,
+    String? developmentStatus,
+    double? landSize,
+    String? landSizeUnit,
+    String? locationName,
+    double latitude = 0,
+    double longitude = 0,
+  }) async {
+    createdPropertyRentalProfileId = rentalProfileId;
+    return {
+      'id': 6,
+      'name': name,
+      'type': type,
+      'location': {'address': address},
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> getPropertyDetails(
+    int propertyId,
+    String token,
+  ) async {
+    return {
+      'id': propertyId,
+      'name': propertyId == 6 ? 'New Home' : 'Green Court',
+      'type': 'COMPOUND',
+      'buildings': withoutBuildings
+          ? const []
+          : [
+              {
+                'id': 8,
+                'name': 'Block A',
+                'number': 1,
+                'numberOfFloors': 3,
+                'units': const [],
+              },
+            ],
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> createBuilding({
+    required int propertyId,
+    required String token,
+    required String name,
+    required int number,
+    required int numberOfFloors,
+    required int createdByUserId,
+    String? description,
+  }) async {
+    createdPropertyIdForBuilding = propertyId;
+    createdBuildingName = name;
+    return {
+      'id': 9,
+      'name': name,
+      'number': number,
+      'numberOfFloors': numberOfFloors,
+      'units': const [],
+    };
   }
 }

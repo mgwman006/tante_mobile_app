@@ -12,6 +12,8 @@ class CreateUnitPage extends StatefulWidget {
     required this.token,
     this.createdByUserId = 0,
     this.pickImages,
+    this.numberOfFloors = 0,
+    this.initialFloorNumber,
   });
 
   final TanteApi api;
@@ -20,6 +22,8 @@ class CreateUnitPage extends StatefulWidget {
   final String token;
   final int createdByUserId;
   final ImageFilesPicker? pickImages;
+  final int numberOfFloors;
+  final int? initialFloorNumber;
 
   @override
   State<CreateUnitPage> createState() => _CreateUnitPageState();
@@ -34,9 +38,17 @@ class _CreateUnitPageState extends State<CreateUnitPage> {
   final _rentController = TextEditingController();
   final _roomSizeController = TextEditingController();
   String _type = 'FLAT';
+  late int? _floorNumber;
   List<PickedImageFile> _imageFiles = const [];
   String? _error;
   bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _floorNumber =
+        widget.initialFloorNumber ?? (widget.numberOfFloors == 0 ? 0 : null);
+  }
 
   @override
   void dispose() {
@@ -70,6 +82,7 @@ class _CreateUnitPageState extends State<CreateUnitPage> {
             ? null
             : int.parse(_roomSizeController.text.trim()),
         sizeUnit: _roomSizeController.text.trim().isEmpty ? null : 'SQM',
+        floorNumber: _floorNumber ?? 0,
       );
       final unitId = unit['id'] is num
           ? (unit['id'] as num).toInt()
@@ -160,6 +173,25 @@ class _CreateUnitPageState extends State<CreateUnitPage> {
                     ? null
                     : (value) => setState(() => _type = value ?? 'FLAT'),
               ),
+              if (widget.numberOfFloors > 0) ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  initialValue: _floorNumber,
+                  decoration: const InputDecoration(labelText: 'Floor'),
+                  items: List.generate(
+                    widget.numberOfFloors + 1,
+                    (floor) => DropdownMenuItem(
+                      value: floor,
+                      child: Text(floor == 0 ? 'Ground floor' : 'Floor $floor'),
+                    ),
+                  ),
+                  validator: (value) =>
+                      value == null ? 'Select a floor.' : null,
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() => _floorNumber = value),
+                ),
+              ],
               const SizedBox(height: 12),
               TextFormField(
                 key: const ValueKey('new-unit-bedrooms'),

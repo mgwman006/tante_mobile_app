@@ -32,6 +32,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   final Set<int> _updatingUnitIds = {};
   final Map<int, bool> _unitListingOverrides = {};
   final Map<int, List<Map<String, dynamic>>> _addedUnitsByBuilding = {};
+  final List<Map<String, dynamic>> _addedBuildings = [];
+  bool _creatingBuilding = false;
   List<Map<String, dynamic>>? _propertyImageOverrides;
   final Map<int, List<Map<String, dynamic>>> _unitImageOverrides = {};
 
@@ -96,6 +98,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
           rentalProfileId: widget.rentalProfileId,
           token: widget.token,
           createdByUserId: widget.createdByUserId,
+          numberOfFloors: _intValue(building['numberOfFloors']) ?? 0,
           pickImages: widget.pickImages,
         ),
       ),
@@ -104,6 +107,107 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     setState(() {
       _addedUnitsByBuilding.putIfAbsent(buildingId, () => []).add(unit);
     });
+  }
+
+  Future<void> _addBuilding() async {
+    if (_creatingBuilding) return;
+    final formKey = GlobalKey<FormState>();
+    var name = '';
+    var number = _addedBuildings.length + 1;
+    var floors = 0;
+    final values = await showDialog<Map<String, Object?>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Add building or block'),
+        content: Form(
+          key: formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  decoration: const InputDecoration(
+                    labelText: 'Building or block name',
+                  ),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Enter a building name.'
+                      : null,
+                  onSaved: (value) => name = value?.trim() ?? '',
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  initialValue: '$number',
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Number'),
+                  validator: (value) {
+                    final number = int.tryParse(value?.trim() ?? '');
+                    return number == null || number < 1
+                        ? 'Enter a valid building number.'
+                        : null;
+                  },
+                  onSaved: (value) => number = int.parse(value!.trim()),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  initialValue: '$floors',
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Floors above ground',
+                  ),
+                  validator: (value) {
+                    final floors = int.tryParse(value?.trim() ?? '');
+                    return floors == null || floors < 0
+                        ? 'Enter a valid floor count.'
+                        : null;
+                  },
+                  onSaved: (value) => floors = int.parse(value!.trim()),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (!formKey.currentState!.validate()) return;
+              formKey.currentState!.save();
+              Navigator.pop(dialogContext, {
+                'name': name,
+                'number': number,
+                'floors': floors,
+              });
+            },
+            child: const Text('Add building'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || values == null) return;
+
+    setState(() => _creatingBuilding = true);
+    try {
+      final building = await widget.api.createBuilding(
+        propertyId: widget.propertyId,
+        token: widget.token,
+        name: values['name']! as String,
+        number: values['number']! as int,
+        numberOfFloors: values['floors']! as int,
+        createdByUserId: widget.createdByUserId,
+      );
+      if (!mounted) return;
+      setState(() => _addedBuildings.add(building));
+    } on TanteApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
+    } finally {
+      if (mounted) setState(() => _creatingBuilding = false);
+    }
   }
 
   @override
@@ -231,10 +335,13 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     final description = sanitizeRichHtml(
       property['description']?.toString() ?? '',
     );
-    final buildings = _objectList(
-      property['buildings'],
-      'The property service returned invalid building details.',
-    );
+    final buildings = [
+      ..._objectList(
+        property['buildings'],
+        'The property service returned invalid building details.',
+      ),
+      ..._addedBuildings,
+    ];
     final propertyImages =
         _propertyImageOverrides ??
         _objectList(
@@ -322,14 +429,34 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
         ],
         const SizedBox(height: 20),
         if (buildings.isEmpty)
-          const Card(
+          Card(
             child: Padding(
-              padding: EdgeInsets.all(20),
-              child: Text('There are no buildings for this property yet.'),
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Add a building or block before adding a unit.'),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: _creatingBuilding ? null : _addBuilding,
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Add building or block'),
+                  ),
+                ],
+              ),
             ),
           )
-        else
+        else ...[
           ...buildings.map((building) => _buildBuilding(building, property)),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: _creatingBuilding ? null : _addBuilding,
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Add building or block'),
+            ),
+          ),
+        ],
       ],
     );
   }
