@@ -373,9 +373,10 @@ class _RichHtmlEditorDialogState extends State<RichHtmlEditorDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
     title: Text(widget.title),
     content: SizedBox(
-      width: 560,
+      width: 520,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

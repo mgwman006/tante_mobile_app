@@ -46,6 +46,11 @@ void main() {
   testWidgets(
     'lease terms editor edits readable text and saves formatted HTML',
     (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
       String? savedTerms;
       await tester.pumpWidget(
         MaterialApp(
@@ -66,6 +71,10 @@ void main() {
       );
       await tester.tap(find.text('Open editor'));
       await tester.pumpAndSettle();
+      expect(
+        tester.getSize(find.byType(TextField)).width,
+        greaterThanOrEqualTo(240),
+      );
       expect(find.byTooltip('Bold'), findsOneWidget);
       expect(find.byTooltip('Bulleted list'), findsOneWidget);
       expect(find.text('Preview'), findsOneWidget);
@@ -82,9 +91,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.text, 'New lease term');
 
+      await tester.ensureVisible(find.text('Preview'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Preview'));
       await tester.pumpAndSettle();
       expect(find.text('New lease term'), findsOneWidget);
+      await tester.ensureVisible(find.text('Edit'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Edit'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save'));
@@ -1481,8 +1494,11 @@ void main() {
         type: 'COMPOUND',
         numberOfBuildings: 2,
         address: {
+          'postalCode': 14111,
+          'houseNumber': 14,
           'streetName': 'Mlimani Road',
-          'city': 'Dar es Salaam',
+          'ward': 'Mlimani',
+          'district': 'Kinondoni',
           'region': 'Dar es Salaam',
           'country': 'Tanzania',
         },
@@ -1508,8 +1524,11 @@ void main() {
           'latitude': 0,
           'longitude': 0,
           'address': {
+            'postalCode': 14111,
+            'houseNumber': 14,
             'streetName': 'Mlimani Road',
-            'city': 'Dar es Salaam',
+            'ward': 'Mlimani',
+            'district': 'Kinondoni',
             'region': 'Dar es Salaam',
             'country': 'Tanzania',
           },
@@ -1570,9 +1589,21 @@ void main() {
     await tester.tap(find.text('Open form'));
     await tester.pumpAndSettle();
 
+    expect(find.text('City'), findsNothing);
+    expect(
+      find.text('Location Name (Popular name for the area)'),
+      findsOneWidget,
+    );
+    expect(find.text('Postal Code'), findsOneWidget);
+    expect(find.text('House Number'), findsOneWidget);
+    expect(find.text('District'), findsOneWidget);
     await _enterPropertyText(tester, 'property-name-field', 'Green Court');
+    await _enterPropertyText(tester, 'property-location-name-field', 'Mlimani');
+    await _enterPropertyText(tester, 'property-postal-code-field', '14111');
+    await _enterPropertyText(tester, 'property-house-number-field', '14');
     await _enterPropertyText(tester, 'property-street-field', 'Mlimani Road');
-    await _enterPropertyText(tester, 'property-city-field', 'Dar es Salaam');
+    await _enterPropertyText(tester, 'property-ward-field', 'Mlimani');
+    await _enterPropertyText(tester, 'property-district-field', 'Kinondoni');
     await _enterPropertyText(tester, 'property-region-field', 'Dar es Salaam');
     await _enterPropertyText(tester, 'property-country-field', 'Tanzania');
     await tester.ensureVisible(find.text('Add description'));
@@ -1591,9 +1622,13 @@ void main() {
     expect(body['name'], 'Green Court');
     expect(body['type'], 'STAND_ALONE_HOUSE');
     expect(body['description'], '<p>A sunny home</p>');
+    expect((body['location'] as Map)['name'], 'Mlimani');
     expect((body['location'] as Map)['address'], {
+      'postalCode': 14111,
+      'houseNumber': 14,
       'streetName': 'Mlimani Road',
-      'city': 'Dar es Salaam',
+      'ward': 'Mlimani',
+      'district': 'Kinondoni',
       'region': 'Dar es Salaam',
       'country': 'Tanzania',
     });
@@ -2664,7 +2699,8 @@ void main() {
     await tester.pumpAndSettle();
     await _enterPropertyText(tester, 'property-name-field', 'New Home');
     await _enterPropertyText(tester, 'property-street-field', 'Main Street');
-    await _enterPropertyText(tester, 'property-city-field', 'Dar es Salaam');
+    await _enterPropertyText(tester, 'property-ward-field', 'Mikocheni');
+    await _enterPropertyText(tester, 'property-district-field', 'Kinondoni');
     await _enterPropertyText(tester, 'property-region-field', 'Coast');
     await _enterPropertyText(tester, 'property-country-field', 'Tanzania');
     await tester.ensureVisible(find.text('Create property'));
@@ -3982,8 +4018,12 @@ void main() {
         'Mlimani Road',
       );
       await tester.enterText(
-        find.byKey(const ValueKey('property-city-field')),
-        'Dar es Salaam',
+        find.byKey(const ValueKey('property-ward-field')),
+        'Mlimani',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('property-district-field')),
+        'Kinondoni',
       );
       await tester.enterText(
         find.byKey(const ValueKey('property-region-field')),
