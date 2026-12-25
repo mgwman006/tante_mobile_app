@@ -9,6 +9,7 @@ class LandlordAccountPage extends StatelessWidget {
     required this.profile,
     required this.fallbackPhoneNumber,
     required this.onSwitchProfile,
+    required this.onOpenProfileDetails,
     this.onSwitchService,
     required this.onLogout,
   });
@@ -16,6 +17,7 @@ class LandlordAccountPage extends StatelessWidget {
   final Map<String, dynamic> profile;
   final String fallbackPhoneNumber;
   final VoidCallback onSwitchProfile;
+  final VoidCallback onOpenProfileDetails;
   final VoidCallback? onSwitchService;
   final VoidCallback onLogout;
 
@@ -31,6 +33,10 @@ class LandlordAccountPage extends StatelessWidget {
           icon: Icons.business_outlined,
           title: name,
           detail: '${rentalProfileTypeLabel(profile['type'])} rental profile',
+          trailing: TextButton(
+            onPressed: onOpenProfileDetails,
+            child: const Text('Details'),
+          ),
         ),
         LandlordInfoCard(
           icon: Icons.phone_outlined,

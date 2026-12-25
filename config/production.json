@@ -2,5 +2,6 @@
   "AUTH_API_BASE_URL": "https://api.auth.tante.tz/auth-manager",
   "PROPERTY_API_BASE_URL": "https://api.property-manager.tante.tz/property-manager",
   "RENT_API_BASE_URL": "https://api.rent-manager.tante.tz/rent-manager",
-  "LISTING_APP_URL": "https://www.listings.tante.tz"
+  "LISTING_APP_URL": "https://www.listings.tante.tz",
+  "TANTE_PAY_API_BASE_URL": "https://api.pay.tante.tz"
 }

@@ -2,5 +2,6 @@
   "AUTH_API_BASE_URL": "http://localhost:8081/auth-manager",
   "PROPERTY_API_BASE_URL": "http://localhost:8082/property-manager",
   "RENT_API_BASE_URL": "http://localhost:8083/rent-manager",
+  "TANTE_PAY_API_BASE_URL": "http://localhost:8085",
   "LISTING_APP_URL": "http://localhost:4178"
 }

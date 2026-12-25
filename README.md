@@ -9,6 +9,7 @@ Local API URLs default to `localhost` and the backend development ports:
 | Auth manager | `http://localhost:8081/auth-manager` |
 | Property manager | `http://localhost:8082/property-manager` |
 | Rent manager | `http://localhost:8083/rent-manager` |
+| Tante Pay | `http://localhost:8085` (via `config/local.json`) |
 
 Start the backend services, then run the app on the iPhone simulator:
 
@@ -28,8 +29,12 @@ flutter build ipa --dart-define-from-file=config/production.json
 
 Flutter reads these values at compile time. To use another environment, pass
 `--dart-define=AUTH_API_BASE_URL=...`, `--dart-define=PROPERTY_API_BASE_URL=...`,
-and `--dart-define=RENT_API_BASE_URL=...`, or use a JSON file with
+`--dart-define=RENT_API_BASE_URL=...`, and `--dart-define=TANTE_PAY_API_BASE_URL=...`, or use a JSON file with
 `--dart-define-from-file`.
+
+Set `TANTE_PAY_API_BASE_URL` to the Tante Pay service base URL for each
+environment. Ewallet balance lookup is unavailable until it is configured;
+verify the production URL for your deployment.
 
 Do not put credentials or other secrets in dart defines; they are embedded in
 the application binary.

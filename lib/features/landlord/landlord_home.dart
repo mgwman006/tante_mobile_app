@@ -12,6 +12,7 @@ import 'pages/landlord_viewings_page.dart';
 import 'pages/property_details_page.dart';
 import 'pages/landlord_properties_page.dart';
 import 'pages/rental_profile_picker_page.dart';
+import 'pages/rental_profile_details_page.dart';
 import 'rental_profile_utils.dart';
 import 'widgets/rental_profile_switcher.dart';
 
@@ -173,6 +174,44 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
     }
   }
 
+  Future<void> _openProfileDetails(int profileId) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => RentalProfileDetailsPage(
+          api: _api,
+          session: widget.session,
+          profileId: profileId,
+          onProfileUpdated: (profile) {
+            if (!mounted) return;
+            setState(() {
+              _profiles = _profiles.map((item) {
+                return rentalProfileIdFrom(item['id']) == profileId
+                    ? _mergeProfile(item, profile)
+                    : item;
+              }).toList();
+              if (rentalProfileIdFrom(_selectedProfile?['id']) == profileId) {
+                _selectedProfile = _mergeProfile(_selectedProfile!, profile);
+              }
+            });
+          },
+        ),
+      ),
+    );
+  }
+
+  Map<String, dynamic> _mergeProfile(
+    Map<String, dynamic> previous,
+    Map<String, dynamic> fresh,
+  ) {
+    final merged = {...previous, ...fresh};
+    if (fresh.containsKey('organizationId') &&
+        previous['organizationId'] != fresh['organizationId'] &&
+        !fresh.containsKey('organizationName')) {
+      merged.remove('organizationName');
+    }
+    return merged;
+  }
+
   Future<void> _createProfile() async {
     final profile = await showDialog<Map<String, dynamic>>(
       context: context,
@@ -324,6 +363,8 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
       LandlordAccountPage(
         profile: profile,
         fallbackPhoneNumber: widget.session.phoneNumber,
+        onOpenProfileDetails: () =>
+            _openProfileDetails(selectedRentalProfileId),
         onSwitchProfile: _switchProfile,
         onSwitchService: _openServiceSwitcher,
         onLogout: _logOut,

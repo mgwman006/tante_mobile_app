@@ -15,6 +15,7 @@ const propertyApiBaseUrl = String.fromEnvironment(
   'PROPERTY_API_BASE_URL',
   defaultValue: 'http://localhost:8082/property-manager',
 );
+const tantePayApiBaseUrl = String.fromEnvironment('TANTE_PAY_API_BASE_URL');
 
 class TanteApiException implements Exception {
   const TanteApiException(this.message, {this.statusCode});
@@ -318,8 +319,11 @@ class LeaseUnitOption {
 }
 
 class TanteApi {
-  TanteApi({http.Client? client}) : _client = client ?? http.Client();
+  TanteApi({http.Client? client, String? payApiBaseUrl})
+    : _client = client ?? http.Client(),
+      _payApiBaseUrl = payApiBaseUrl ?? tantePayApiBaseUrl;
   final http.Client _client;
+  final String _payApiBaseUrl;
 
   Future<RentalListingsPage> getListedUnits({
     required int page,
@@ -736,9 +740,137 @@ class TanteApi {
       '$rentApiBaseUrl/v1/rentalprofiles/$rentalProfileId',
       token: token,
     );
-    if (result is! Map) {
+    if (!_isRentalProfile(result, rentalProfileId)) {
       throw const TanteApiException(
-        'The rent service returned an invalid agency profile.',
+        'The rent service returned an invalid rental profile.',
+      );
+    }
+    return Map<String, dynamic>.from(result as Map);
+  }
+
+  Future<Map<String, dynamic>> updateViewingServiceFee({
+    required int rentalProfileId,
+    required double viewingServiceFee,
+    required String token,
+  }) async {
+    if (!viewingServiceFee.isFinite ||
+        viewingServiceFee < 0 ||
+        viewingServiceFee >= 10000000000 ||
+        (viewingServiceFee * 100 - (viewingServiceFee * 100).round()).abs() >
+            0.0001) {
+      throw const TanteApiException('Enter a valid viewing service fee.');
+    }
+    final result = await _request(
+      'PATCH',
+      '$rentApiBaseUrl/v1/rentalprofiles/$rentalProfileId/viewing-service-fee',
+      token: token,
+      body: {'viewingServiceFee': viewingServiceFee},
+    );
+    return _updatedRentalProfile(result, rentalProfileId);
+  }
+
+  Future<Map<String, dynamic>> updateRentalProfileType({
+    required int rentalProfileId,
+    required String rentalProfileType,
+    int? organizationId,
+    required String token,
+  }) async {
+    if (!const [
+          'INDIVIDUAL',
+          'BASIC',
+          'BUSINESS',
+          'ENTERPRISE',
+        ].contains(rentalProfileType) ||
+        (rentalProfileType == 'INDIVIDUAL'
+            ? organizationId != null
+            : organizationId == null || organizationId <= 0)) {
+      throw const TanteApiException('Select a valid package and organization.');
+    }
+    final result = await _request(
+      'PATCH',
+      '$rentApiBaseUrl/v1/rentalprofiles/$rentalProfileId/type',
+      token: token,
+      body: {
+        'rentalProfileType': rentalProfileType,
+        'organizationId': ?organizationId,
+      },
+    );
+    return _updatedRentalProfile(result, rentalProfileId);
+  }
+
+  Map<String, dynamic> _updatedRentalProfile(dynamic result, int profileId) {
+    if (!_isRentalProfile(result, profileId)) {
+      throw const TanteApiException(
+        'The rent service returned an invalid updated rental profile.',
+      );
+    }
+    return Map<String, dynamic>.from(result as Map);
+  }
+
+  bool _isRentalProfile(dynamic result, int profileId) =>
+      result is Map &&
+      _positiveResponseId(result['id']) == profileId &&
+      result['name'] is String &&
+      result['type'] is String &&
+      result.containsKey('viewingServiceFee') &&
+      (result['viewingServiceFee'] == null ||
+          (result['viewingServiceFee'] is num &&
+              (result['viewingServiceFee'] as num).isFinite)) &&
+      result.containsKey('virtualAccountId') &&
+      (result['virtualAccountId'] == null ||
+          _positiveResponseId(result['virtualAccountId']) != null);
+
+  int? _positiveResponseId(Object? value) {
+    final id = value is int ? value : int.tryParse(value?.toString() ?? '');
+    return id != null && id > 0 ? id : null;
+  }
+
+  Future<Map<String, dynamic>> createRentalProfileVirtualAccount(
+    int rentalProfileId,
+    String token,
+  ) async {
+    final result = await _request(
+      'POST',
+      '$rentApiBaseUrl/v1/rentalprofiles/$rentalProfileId/virtual-account',
+      token: token,
+    );
+    return _rentalVirtualAccount(result, rentalProfileId);
+  }
+
+  Future<Map<String, dynamic>> getRentalProfileVirtualAccount(
+    int rentalProfileId,
+    String token,
+  ) async {
+    final base = _payApiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final uri = Uri.tryParse(base);
+    if (uri == null ||
+        !['http', 'https'].contains(uri.scheme) ||
+        uri.host.isEmpty) {
+      throw const TanteApiException(
+        'Tante Pay is not configured. Set TANTE_PAY_API_BASE_URL.',
+      );
+    }
+    final result = await _request(
+      'GET',
+      '$base/v1/virtual-accounts/rental-profile/$rentalProfileId',
+      token: token,
+    );
+    return _rentalVirtualAccount(result, rentalProfileId);
+  }
+
+  Map<String, dynamic> _rentalVirtualAccount(dynamic result, int profileId) {
+    if (result is! Map ||
+        _positiveResponseId(result['id']) == null ||
+        _positiveResponseId(result['rentalProfileId']) != profileId ||
+        result['balance'] is! num ||
+        !(result['balance'] as num).isFinite ||
+        result['currency'] is! String ||
+        (result['currency'] as String).trim().isEmpty ||
+        result['active'] is! bool ||
+        result['accountType'] is! String ||
+        (result['accountType'] as String).trim().isEmpty) {
+      throw const TanteApiException(
+        'The payment service returned an invalid virtual account.',
       );
     }
     return Map<String, dynamic>.from(result);
@@ -1566,7 +1698,11 @@ class TanteApi {
       final response = switch (method) {
         'POST' =>
           await _client
-              .post(uri, headers: headers, body: jsonEncode(body))
+              .post(
+                uri,
+                headers: headers,
+                body: body == null ? null : jsonEncode(body),
+              )
               .timeout(const Duration(seconds: 20)),
         'PATCH' =>
           await _client

@@ -188,15 +188,22 @@ class LandlordInfoCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.detail,
+    this.trailing,
   });
 
   final IconData icon;
   final String title;
   final String detail;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    return _SummaryDataCard(icon: icon, title: title, detail: detail);
+    return _SummaryDataCard(
+      icon: icon,
+      title: title,
+      detail: detail,
+      trailing: trailing,
+    );
   }
 }
 
@@ -205,11 +212,13 @@ class _SummaryDataCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.detail,
+    this.trailing,
   });
 
   final IconData icon;
   final String title;
   final String detail;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -222,6 +231,7 @@ class _SummaryDataCard extends StatelessWidget {
         ),
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
         subtitle: Text(detail),
+        trailing: trailing,
       ),
     );
   }
