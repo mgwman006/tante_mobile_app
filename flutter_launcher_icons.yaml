@@ -1,0 +1,13 @@
+flutter_launcher_icons:
+  image_path: "assets/logo/logo.png"
+  image_path_ios: "assets/logo/logo.png"
+  image_path_android: "assets/logo/logo.png"
+  min_sdk_android: 21
+  web:
+    generate: false
+  windows:
+    generate: false
+  macos:
+    generate: false
+  ios: true
+  android: true
