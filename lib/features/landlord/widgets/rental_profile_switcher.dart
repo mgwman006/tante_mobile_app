@@ -26,7 +26,11 @@ Future<Map<String, dynamic>?> showRentalProfileSwitcher({
             (profile) => ListTile(
               leading: const Icon(Icons.business_outlined),
               title: Text(profile['name']?.toString() ?? 'Rental profile'),
-              subtitle: Text(rentalProfileTypeLabel(profile['type'])),
+              subtitle: Text(
+                rentalProfileTypeLabel(
+                  profile['subscriptionPackage'] ?? profile['type'],
+                ),
+              ),
               trailing: profile['id'] == selectedProfileId
                   ? const Icon(Icons.check_circle, color: Color(0xFF19A75C))
                   : null,

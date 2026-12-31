@@ -61,7 +61,7 @@ class _RentalProfileDetailsPageState extends State<RentalProfileDetailsPage> {
       _profileError = null;
     });
     try {
-      final fresh = await widget.api.getRentalProfileDetails(
+      final fresh = await widget.api.getOwnerProfileDetails(
         widget.profileId,
         widget.session.token,
       );
@@ -326,7 +326,9 @@ class _RentalProfileDetailsPageState extends State<RentalProfileDetailsPage> {
                           _detail('Phone', profile['phoneNumber']),
                           _detail(
                             'Type',
-                            rentalProfileTypeLabel(profile['type']),
+                            rentalProfileTypeLabel(
+                              profile['subscriptionPackage'] ?? profile['type'],
+                            ),
                           ),
                           _detail(
                             'Organization',
@@ -458,7 +460,8 @@ class _ProfileEditDialogState extends State<_ProfileEditDialog> {
   // Changing the type does not transfer ownership on the server. Until there
   // is a supported transfer flow, keep organization access intact.
   bool get _sharedProfile =>
-      widget.profile['type'] != 'INDIVIDUAL' ||
+      (widget.profile['subscriptionPackage'] ?? widget.profile['type']) !=
+          'INDIVIDUAL' ||
       widget.profile['organizationId'] != null;
 
   int? get _currentOrganizationId =>
@@ -559,10 +562,14 @@ class _ProfileEditDialogState extends State<_ProfileEditDialog> {
                           (entry) => DropdownMenuItem(
                             value: entry.key,
                             enabled:
-                                entry.key != widget.profile['type'] &&
+                                entry.key !=
+                                    (widget.profile['subscriptionPackage'] ??
+                                        widget.profile['type']) &&
                                 !(_sharedProfile && entry.key == 'INDIVIDUAL'),
                             child: Text(
-                              entry.key == widget.profile['type']
+                              entry.key ==
+                                      (widget.profile['subscriptionPackage'] ??
+                                          widget.profile['type'])
                                   ? '${entry.value} (Current)'
                                   : entry.value,
                             ),

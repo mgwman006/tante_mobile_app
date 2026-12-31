@@ -414,7 +414,7 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
             onPressed: () => showServiceSwitcher(
               context: context,
               session: widget.session,
-              currentService: TanteService.manager,
+              currentService: TanteService.owner,
             ),
             icon: const Icon(Icons.apps_rounded),
           ),

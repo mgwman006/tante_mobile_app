@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 
 import 'tenant_invitations_page.dart';
+import 'tenant_applications_page.dart';
 import 'tenant_lease_details_page.dart';
 import 'tenant_viewings_page.dart';
+import 'tenant_viewing_details_page.dart';
+import 'tenant_profile_page.dart';
+import 'tenant_virtual_account_page.dart';
 import 'package:tante/services/session_scope.dart';
 import 'package:tante/services/tante_api.dart';
 
@@ -21,6 +25,8 @@ class _TenantHomePageState extends State<TenantHomePage> {
   List<Map<String, dynamic>> _leases = const [];
   List<Map<String, dynamic>> _invitations = const [];
   List<Map<String, dynamic>> _viewings = const [];
+  List<Map<String, dynamic>> _applications = const [];
+  String? _applicationsError;
   String? _invitationsError;
   String? _viewingsError;
   Map<String, double> _unpaidThroughMonthByCurrency = const {};
@@ -64,6 +70,12 @@ class _TenantHomePageState extends State<TenantHomePage> {
       await _loadOutstanding(leases);
       final extras = await Future.wait([
         _loadOptionalList(
+          () => _api.getLeaseApplicationsByRequester(
+            widget.session.userId,
+            widget.session.token,
+          ),
+        ),
+        _loadOptionalList(
           () => _api.getTenantInvitations(
             widget.session.phoneNumber,
             widget.session.token,
@@ -78,10 +90,12 @@ class _TenantHomePageState extends State<TenantHomePage> {
       ]);
       if (!mounted) return;
       setState(() {
-        _invitations = extras[0].items;
-        _invitationsError = extras[0].error;
-        _viewings = extras[1].items;
-        _viewingsError = extras[1].error;
+        _applications = extras[0].items;
+        _applicationsError = extras[0].error;
+        _invitations = extras[1].items;
+        _invitationsError = extras[1].error;
+        _viewings = extras[2].items;
+        _viewingsError = extras[2].error;
       });
     } on TanteApiException catch (error) {
       if (mounted) {
@@ -210,6 +224,36 @@ class _TenantHomePageState extends State<TenantHomePage> {
         body: TenantViewingsPage(
           bookings: _viewings,
           error: _viewingsError,
+          onOpenBooking: (booking) async {
+            final reference = booking['reference']?.toString();
+            if (reference == null || reference.trim().isEmpty) return;
+            await Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => TenantViewingDetailsPage(
+                  reference: reference,
+                  api: _api,
+                  session: widget.session,
+                ),
+              ),
+            );
+            if (mounted) await _load();
+          },
+          onRetry: () {
+            Navigator.of(context).pop();
+            _load();
+          },
+        ),
+      ),
+    ),
+  );
+
+  Future<void> _openApplications() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (context) => Scaffold(
+        appBar: AppBar(title: const Text('Lease applications')),
+        body: TenantApplicationsPage(
+          applications: _applications,
+          error: _applicationsError,
           onRetry: () {
             Navigator.of(context).pop();
             _load();
@@ -277,7 +321,7 @@ class _TenantHomePageState extends State<TenantHomePage> {
                 )
               : null,
           title: const Text(
-            'tante',
+            'TenantApp',
             style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: .5),
           ),
           actions: [
@@ -346,6 +390,14 @@ class _TenantHomePageState extends State<TenantHomePage> {
             : '${_viewings.length} viewing booking${_viewings.length == 1 ? '' : 's'}',
         _openViewings,
       ),
+      _action(
+        Icons.assignment_outlined,
+        'Lease applications',
+        _applicationsError != null
+            ? 'Could not load applications. Tap to retry.'
+            : '${_applications.length} application${_applications.length == 1 ? '' : 's'}',
+        _openApplications,
+      ),
       _heading('Quick actions'),
       _action(
         Icons.description_outlined,
@@ -359,6 +411,57 @@ class _TenantHomePageState extends State<TenantHomePage> {
         'Phone number',
         widget.session.phoneNumber,
       ),
+      if (_tenant != null) ...[
+        OutlinedButton.icon(
+          onPressed: () async {
+            final tenant = await Navigator.of(context)
+                .push<Map<String, dynamic>>(
+                  MaterialPageRoute(
+                    builder: (_) => TenantProfilePage(
+                      api: _api,
+                      session: widget.session,
+                      tenant: _tenant,
+                    ),
+                  ),
+                );
+            if (tenant != null && mounted) {
+              setState(() => _tenant = tenant);
+            }
+          },
+          icon: const Icon(Icons.edit_outlined),
+          label: const Text('Edit tenant profile'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => TenantVirtualAccountPage(
+                api: _api,
+                tenantId: _asInt(_tenant?['id'])!,
+                token: widget.session.token,
+              ),
+            ),
+          ),
+          icon: const Icon(Icons.account_balance_wallet_outlined),
+          label: const Text('Tante Ewallet'),
+        ),
+      ] else
+        FilledButton.icon(
+          onPressed: () async {
+            final tenant = await Navigator.of(context)
+                .push<Map<String, dynamic>>(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        TenantProfilePage(api: _api, session: widget.session),
+                  ),
+                );
+            if (tenant != null && mounted) {
+              setState(() => _tenant = tenant);
+            }
+          },
+          icon: const Icon(Icons.person_add_alt_1),
+          label: const Text('Create tenant profile'),
+        ),
     ],
   );
 

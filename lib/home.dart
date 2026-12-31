@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:tante/features/landlord/landlord_home.dart';
+import 'package:tante/features/agent/agent_home.dart';
+import 'package:tante/features/owner/owner_home.dart';
 import 'package:tante/features/tenant/tenant_home.dart';
 import 'package:tante/services/tante_api.dart';
 
@@ -16,8 +17,10 @@ class HomePage extends StatelessWidget {
         body: Center(child: Text('Please sign in to continue.')),
       );
     }
-    return session.role == 'Landlord'
-        ? LandlordHomePage(session: session, api: api)
-        : TenantHomePage(session: session, api: api);
+    return switch (session.role) {
+      'Landlord' => OwnerHomePage(session: session, api: api),
+      'Agent' => AgentHomePage(session: session, api: api),
+      _ => TenantHomePage(session: session, api: api),
+    };
   }
 }

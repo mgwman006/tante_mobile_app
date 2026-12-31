@@ -20,6 +20,8 @@ class LandlordOverviewPage extends StatefulWidget {
     this.token,
     this.unitCountError,
     this.onRetryUnitCount,
+    this.viewingCountError,
+    this.onRetryViewings,
   });
 
   final String profileName;
@@ -36,6 +38,8 @@ class LandlordOverviewPage extends StatefulWidget {
   final String? token;
   final String? unitCountError;
   final VoidCallback? onRetryUnitCount;
+  final String? viewingCountError;
+  final VoidCallback? onRetryViewings;
 
   @override
   State<LandlordOverviewPage> createState() => _LandlordOverviewPageState();
@@ -163,10 +167,26 @@ class _LandlordOverviewPageState extends State<LandlordOverviewPage> {
         ),
         LandlordMetricCard(
           label: 'Viewing bookings',
-          value: '${widget.viewingCount}',
+          value: widget.viewingCountError == null
+              ? '${widget.viewingCount}'
+              : 'Unavailable',
           icon: Icons.event_available_outlined,
           onTap: widget.onOpenViewings,
         ),
+        if (widget.viewingCountError != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(widget.viewingCountError!),
+                TextButton(
+                  onPressed: widget.onRetryViewings,
+                  child: const Text('Retry viewing count'),
+                ),
+              ],
+            ),
+          ),
         if (widget.api != null &&
             widget.rentalProfileId != null &&
             widget.token != null) ...[

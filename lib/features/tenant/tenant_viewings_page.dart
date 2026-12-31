@@ -5,11 +5,13 @@ class TenantViewingsPage extends StatelessWidget {
     super.key,
     required this.bookings,
     required this.error,
+    required this.onOpenBooking,
     required this.onRetry,
   });
 
   final List<Map<String, dynamic>> bookings;
   final String? error;
+  final ValueChanged<Map<String, dynamic>> onOpenBooking;
   final VoidCallback onRetry;
 
   @override
@@ -82,6 +84,15 @@ class TenantViewingsPage extends StatelessWidget {
                     _readable(outcome['type']),
                     outcome['notes']?.toString(),
                   ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () => onOpenBooking(booking),
+                    icon: const Icon(Icons.open_in_new),
+                    label: const Text('View details and payment'),
+                  ),
+                ),
               ],
             ),
           ),

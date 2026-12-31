@@ -1710,7 +1710,7 @@ void main() {
     final tenant = await api.getTenantDetails(42, 'test-token');
 
     expect(requestUri.path, '/rent-manager/v1/tenants');
-    expect(requestUri.queryParameters['userId'], '42');
+    expect(requestUri.queryParameters['userAccountId'], '42');
     expect(authorization, startsWith('Bearer '));
     expect(tenant?['id'], 12);
     expect(tenant?['firstName'], 'Jordan');
@@ -1730,7 +1730,7 @@ void main() {
     expect(tenant, isNull);
   });
 
-  test('rental profile API loads listing agency details', () async {
+  test('owner API loads owner profile details', () async {
     late Uri requestUri;
     late String authorization;
     final api = TanteApi(
@@ -1747,7 +1747,8 @@ void main() {
               'email': 'rentals@example.com',
               'viewingServiceFee': 15000,
               'virtualAccountId': null,
-              'type': 'BUSINESS',
+              'type': 'OWNER',
+              'subscriptionPackage': 'BUSINESS',
             },
           }),
           200,
@@ -1755,9 +1756,9 @@ void main() {
       }),
     );
 
-    final profile = await api.getRentalProfileDetails(7, 'test-token');
+    final profile = await api.getOwnerProfileDetails(7, 'test-token');
 
-    expect(requestUri.path, '/rent-manager/v1/rentalprofiles/7');
+    expect(requestUri.path, '/rent-manager/v1/owners/7');
     expect(authorization, startsWith('Bearer '));
     expect(profile['name'], 'Tante Rentals');
     expect(profile['viewingServiceFee'], 15000);
@@ -3329,7 +3330,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Choose a service'), findsOneWidget);
-    await tester.tap(find.text('Tenant'));
+    await tester.tap(find.text('TenantApp'));
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome home, Jordan'), findsOneWidget);
@@ -4361,7 +4362,7 @@ void main() {
   });
 
   testWidgets(
-    'signed-in user can switch between Tenant, Manager, and Listing services without re-logging in',
+    'signed-in user can switch between TenantApp, OwnerApp, and ListingApp services without re-logging in',
     (tester) async {
       final api = _FakeTanteApi();
       await tester.pumpWidget(MyApp(api: api));
@@ -4376,7 +4377,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Choose a service'), findsOneWidget);
-      await tester.tap(find.text('Tenant'));
+      await tester.tap(find.text('TenantApp'));
       await tester.pumpAndSettle();
 
       expect(find.text('Welcome home, Jordan'), findsOneWidget);
@@ -4385,7 +4386,8 @@ void main() {
       await tester.tap(find.byTooltip('Switch service'));
       await tester.pumpAndSettle();
       expect(find.text('Switch service'), findsOneWidget);
-      await tester.tap(find.text('Manager'));
+      await tester.ensureVisible(find.text('OwnerApp'));
+      await tester.tap(find.text('OwnerApp'));
       await tester.pumpAndSettle();
 
       // Now in Manager dashboard (rental profile picker)
@@ -4394,7 +4396,7 @@ void main() {
       // Switch from Manager -> Listing via AppBar switcher
       await tester.tap(find.byTooltip('Switch service'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Listing'));
+      await tester.tap(find.text('ListingApp'));
       await tester.pumpAndSettle();
 
       expect(find.text('Homes for rent'), findsOneWidget);
@@ -4491,14 +4493,14 @@ void main() {
               200,
             );
           }
-          if (request.url.path == '/rent-manager/v1/rentalprofiles/7') {
+          if (request.url.path == '/rent-manager/v1/agents/7') {
             return http.Response(
               jsonEncode({
                 'success': true,
                 'data': {
                   'id': 7,
                   'name': 'Agent Alpha',
-                  'type': 'AGENCY',
+                  'type': 'AGENT',
                   'viewingServiceFee': 15000,
                   'virtualAccountId': null,
                 },
@@ -4506,14 +4508,14 @@ void main() {
               200,
             );
           }
-          if (request.url.path == '/rent-manager/v1/rentalprofiles/9') {
+          if (request.url.path == '/rent-manager/v1/agents/9') {
             return http.Response(
               jsonEncode({
                 'success': true,
                 'data': {
                   'id': 9,
                   'name': 'Agent Beta',
-                  'type': 'INDIVIDUAL',
+                  'type': 'AGENT',
                   'viewingServiceFee': 20000,
                   'virtualAccountId': null,
                 },
@@ -4570,18 +4572,22 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('2 agents available'), findsOneWidget);
-      expect(find.text('Agent Alpha'), findsNothing);
-      expect(find.text('Agent Beta'), findsNothing);
+      expect(find.text('Agent Alpha'), findsOneWidget);
+      expect(find.text('Agent Beta'), findsOneWidget);
+      expect(
+        find.text('Choose your agent after selecting Schedule a viewing.'),
+        findsNothing,
+      );
       expect(find.text('Your viewing requests'), findsNothing);
 
-      await tester.ensureVisible(find.text('Schedule a viewing'));
+      await tester.ensureVisible(find.text('Book viewing'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Schedule a viewing'));
+      await tester.tap(find.text('Book viewing'));
       await tester.pumpAndSettle();
 
       expect(find.text('Choose an agent'), findsOneWidget);
-      expect(find.text('Agent Alpha'), findsOneWidget);
-      expect(find.text('Agent Beta'), findsOneWidget);
+      expect(find.text('Agent Alpha'), findsNWidgets(2));
+      expect(find.text('Agent Beta'), findsNWidgets(2));
       expect(find.text('Your viewing requests'), findsOneWidget);
       expect(find.text('VB-UNIT-10'), findsOneWidget);
       expect(find.text('Awaiting Payment'), findsOneWidget);
@@ -4854,9 +4860,9 @@ Future<void> _openBookingRequest(WidgetTester tester, _FakeTanteApi api) async {
 
   await tester.drag(find.byType(ListView).last, const Offset(0, -600));
   await tester.pumpAndSettle();
-  await tester.ensureVisible(find.text('Sign in to schedule viewing'));
+  await tester.ensureVisible(find.text('Book viewing'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Sign in to schedule viewing'));
+  await tester.tap(find.text('Book viewing'));
   await tester.pumpAndSettle();
 
   await tester.enterText(
@@ -4984,6 +4990,19 @@ class _FakeTanteApi extends TanteApi {
     int rentalProfileId,
     String token,
   ) async {
+    return const [];
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> getPropertiesByOwnerId(
+    int ownerId,
+    String token,
+  ) async {
+    return const [];
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> getPropertiesByAgentId(int agentId) async {
     return const [];
   }
 
@@ -5161,7 +5180,6 @@ class _FakeTanteApi extends TanteApi {
     return const RentalUnitDetails(
       id: 42,
       unitNumber: 'A2',
-      rentalProfileId: 7,
       bedrooms: 2,
       bathrooms: 1,
       parkingSpaces: 1,
@@ -5177,6 +5195,7 @@ class _FakeTanteApi extends TanteApi {
       propertyDescription: 'A bright apartment.',
       address: ['Mlimani Road', 'Mlimani', 'Dar es Salaam'],
       images: [],
+      agents: [7],
     );
   }
 
@@ -5276,7 +5295,7 @@ class _FakeTanteApi extends TanteApi {
   }
 
   @override
-  Future<Map<String, dynamic>> getRentalProfileDetails(
+  Future<Map<String, dynamic>> getOwnerProfileDetails(
     int rentalProfileId,
     String token,
   ) async {
@@ -5287,6 +5306,21 @@ class _FakeTanteApi extends TanteApi {
       'email': 'rentals@example.com',
       'viewingServiceFee': 15000,
       'type': 'BUSINESS',
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> getAgentProfileDetails(
+    int agentId, [
+    String? token,
+  ]) async {
+    return {
+      'id': agentId,
+      'name': 'Tante Rentals',
+      'phoneNumber': '+255712345678',
+      'email': 'rentals@example.com',
+      'viewingServiceFee': 15000,
+      'type': 'AGENT',
     };
   }
 

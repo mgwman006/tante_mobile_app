@@ -32,7 +32,8 @@ class LandlordAccountPage extends StatelessWidget {
         LandlordInfoCard(
           icon: Icons.business_outlined,
           title: name,
-          detail: '${rentalProfileTypeLabel(profile['type'])} rental profile',
+          detail:
+              '${rentalProfileTypeLabel(profile['subscriptionPackage'] ?? profile['type'])} rental profile',
           trailing: TextButton(
             onPressed: onOpenProfileDetails,
             child: const Text('Details'),

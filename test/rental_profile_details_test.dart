@@ -57,7 +57,7 @@ class FakeProfileApi extends TanteApi {
   int? organizationId;
 
   @override
-  Future<Map<String, dynamic>> getRentalProfileDetails(
+  Future<Map<String, dynamic>> getOwnerProfileDetails(
     int id,
     String token,
   ) async {
@@ -127,6 +127,15 @@ class FakeProfileApi extends TanteApi {
     String token,
   ) async => [];
   @override
+  Future<List<Map<String, dynamic>>> getPropertiesByOwnerId(
+    int ownerId,
+    String token,
+  ) async => [];
+  @override
+  Future<List<Map<String, dynamic>>> getPropertiesByAgentId(
+    int agentId,
+  ) async => [];
+  @override
   Future<List<Map<String, dynamic>>> getLandlordLeases(
     int id,
     String token,
@@ -176,6 +185,20 @@ Future<void> tapVisible(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets('owner profile displays the backend subscription package', (
+    tester,
+  ) async {
+    final api = FakeProfileApi()
+      ..current = {
+        ...profile(),
+        'type': 'OWNER',
+        'subscriptionPackage': 'BUSINESS',
+      };
+    await tester.pumpWidget(details(api));
+    await tester.pumpAndSettle();
+    expect(find.text('Business'), findsOneWidget);
+  });
+
   test(
     'profile mutations and Ewallet routes follow backend contracts',
     () async {
@@ -225,10 +248,12 @@ void main() {
       expect(jsonDecode(requests[0].body), {'viewingServiceFee': 25.5});
       expect(requests[1].url.path, '/rent-manager/v1/rentalprofiles/7/type');
       expect(jsonDecode(requests[1].body), {
-        'rentalProfileType': 'BASIC',
+        'subscriptionPackage': 'BASIC',
         'organizationId': 9,
       });
-      expect(jsonDecode(requests[2].body), {'rentalProfileType': 'INDIVIDUAL'});
+      expect(jsonDecode(requests[2].body), {
+        'subscriptionPackage': 'INDIVIDUAL',
+      });
       expect(
         requests[3].url.path,
         '/rent-manager/v1/rentalprofiles/7/virtual-account',
@@ -318,7 +343,7 @@ void main() {
       ),
     );
     await expectLater(
-      api.getRentalProfileDetails(7, 'token'),
+      api.getOwnerProfileDetails(7, 'token'),
       throwsA(isA<TanteApiException>()),
     );
     await expectLater(

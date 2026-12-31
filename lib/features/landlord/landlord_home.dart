@@ -32,6 +32,7 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
   List<Map<String, dynamic>> _properties = const [];
   List<Map<String, dynamic>> _leases = const [];
   int _viewingCount = 0;
+  String? _viewingCountError;
   int? _unitCount;
   String? _unitCountError;
   int _unitCountGeneration = 0;
@@ -98,6 +99,7 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
     setState(() {
       _selectedProfile = profile;
       _viewingCount = 0;
+      _viewingCountError = null;
       _unitCount = null;
       _unitCountError = null;
       _unitCountGeneration++;
@@ -105,23 +107,28 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
       _error = null;
     });
     try {
-      final properties = await _api.getProperties(id, widget.session.token);
+      final properties = await _api.getPropertiesByOwnerId(
+        id,
+        widget.session.token,
+      );
       final leases = await _api.getLandlordLeases(id, widget.session.token);
       var viewingCount = 0;
+      String? viewingCountError;
       try {
         final viewings = await _api.getViewingBookings(
           id,
           widget.session.token,
         );
         viewingCount = viewings.length;
-      } on TanteApiException {
-        // Keep dashboard available even if viewings fail independently.
+      } on TanteApiException catch (error) {
+        viewingCountError = error.message;
       }
       if (!mounted) return;
       setState(() {
         _properties = properties;
         _leases = leases;
         _viewingCount = viewingCount;
+        _viewingCountError = viewingCountError;
         _loadingDashboard = false;
         _tab = 0;
         _tabHistory
@@ -155,6 +162,25 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
     } on TanteApiException catch (error) {
       if (!mounted || generation != _unitCountGeneration) return;
       setState(() => _unitCountError = error.message);
+    }
+  }
+
+  Future<void> _refreshViewingCount(int profileId) async {
+    setState(() => _viewingCountError = null);
+    try {
+      final bookings = await _api.getViewingBookings(
+        profileId,
+        widget.session.token,
+      );
+      if (mounted &&
+          rentalProfileIdFrom(_selectedProfile?['id']) == profileId) {
+        setState(() {
+          _viewingCount = bookings.length;
+          _viewingCountError = null;
+        });
+      }
+    } on TanteApiException catch (error) {
+      if (mounted) setState(() => _viewingCountError = error.message);
     }
   }
 
@@ -298,7 +324,7 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
     showServiceSwitcher(
       context: context,
       session: widget.session,
-      currentService: TanteService.manager,
+      currentService: TanteService.owner,
     );
   }
 
@@ -320,6 +346,7 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
         unitCount: _unitCount,
         leaseCount: _leases.length,
         viewingCount: _viewingCount,
+        viewingCountError: _viewingCountError,
         onOpenProperties: () => _navigateToTab(1),
         onOpenUnits: () => _openUnits(
           selectedRentalProfileId,
@@ -332,6 +359,7 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
         token: widget.session.token,
         unitCountError: _unitCountError,
         onRetryUnitCount: () => _refreshUnitCount(selectedRentalProfileId),
+        onRetryViewings: () => _refreshViewingCount(selectedRentalProfileId),
       ),
       LandlordPropertiesPage(
         properties: _properties,
@@ -389,7 +417,7 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'tante',
+                'OwnerApp',
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
                   letterSpacing: .5,

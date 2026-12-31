@@ -295,7 +295,7 @@ class _LeaseDetailsPageState extends State<LeaseDetailsPage>
         widget.payerUserId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Payment details or landlord account are unavailable.'),
+          content: Text('Payment details or rental profile are unavailable.'),
         ),
       );
       return;

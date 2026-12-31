@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:tante/services/tante_api.dart';
 
-enum TanteService { explore, tenant, manager }
+enum TanteService { listing, agent, owner, tenant }
 
 class SessionController extends ChangeNotifier {
   AuthSession? _session;
@@ -72,27 +72,37 @@ Future<void> showServiceSwitcher({
             const SizedBox(height: 12),
             _serviceTile(
               sheetContext,
-              service: TanteService.explore,
+              service: TanteService.listing,
               currentService: currentService,
               icon: Icons.search_rounded,
-              title: 'Listing',
+              title: 'ListingApp',
               subtitle: 'Browse available properties and book viewings',
+            ),
+            _serviceTile(
+              sheetContext,
+              service: TanteService.agent,
+              currentService: currentService,
+              icon: Icons.badge_outlined,
+              title: 'AgentApp',
+              subtitle:
+                  'Manage agent properties, leases, applications, and viewings',
             ),
             _serviceTile(
               sheetContext,
               service: TanteService.tenant,
               currentService: currentService,
               icon: Icons.key_rounded,
-              title: 'Tenant',
+              title: 'TenantApp',
               subtitle: 'Leases, invitations, payments, and viewings',
             ),
             _serviceTile(
               sheetContext,
-              service: TanteService.manager,
+              service: TanteService.owner,
               currentService: currentService,
               icon: Icons.apartment_rounded,
-              title: 'Manager',
-              subtitle: 'Properties, units, leases, and incoming viewings',
+              title: 'OwnerApp',
+              subtitle:
+                  'Manage your rental properties, units, leases, and viewings',
             ),
           ],
         ),
@@ -105,8 +115,17 @@ Future<void> showServiceSwitcher({
   }
 
   switch (selected) {
-    case TanteService.explore:
+    case TanteService.listing:
       Navigator.pushNamed(context, '/listings');
+    case TanteService.agent:
+      final agentSession = sessionWithRole(session, 'Agent');
+      SessionScope.maybeOf(context)?.setSession(agentSession);
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        '/home',
+        (route) => false,
+        arguments: agentSession,
+      );
     case TanteService.tenant:
       final tenantSession = sessionWithRole(session, 'Tenant');
       SessionScope.maybeOf(context)?.setSession(tenantSession);
@@ -116,14 +135,14 @@ Future<void> showServiceSwitcher({
         (route) => false,
         arguments: tenantSession,
       );
-    case TanteService.manager:
-      final managerSession = sessionWithRole(session, 'Landlord');
-      SessionScope.maybeOf(context)?.setSession(managerSession);
+    case TanteService.owner:
+      final ownerSession = sessionWithRole(session, 'Landlord');
+      SessionScope.maybeOf(context)?.setSession(ownerSession);
       Navigator.pushNamedAndRemoveUntil(
         context,
         '/home',
         (route) => false,
-        arguments: managerSession,
+        arguments: ownerSession,
       );
   }
 }
@@ -166,11 +185,20 @@ class ServicePickerPage extends StatelessWidget {
 
   void _openService(BuildContext context, TanteService service) {
     switch (service) {
-      case TanteService.explore:
+      case TanteService.listing:
         Navigator.pushNamedAndRemoveUntil(
           context,
           '/listings',
           (route) => false,
+        );
+      case TanteService.agent:
+        final agentSession = sessionWithRole(session, 'Agent');
+        SessionScope.maybeOf(context)?.setSession(agentSession);
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          '/home',
+          (route) => false,
+          arguments: agentSession,
         );
       case TanteService.tenant:
         final tenantSession = sessionWithRole(session, 'Tenant');
@@ -181,14 +209,14 @@ class ServicePickerPage extends StatelessWidget {
           (route) => false,
           arguments: tenantSession,
         );
-      case TanteService.manager:
-        final managerSession = sessionWithRole(session, 'Landlord');
-        SessionScope.maybeOf(context)?.setSession(managerSession);
+      case TanteService.owner:
+        final ownerSession = sessionWithRole(session, 'Landlord');
+        SessionScope.maybeOf(context)?.setSession(ownerSession);
         Navigator.pushNamedAndRemoveUntil(
           context,
           '/home',
           (route) => false,
-          arguments: managerSession,
+          arguments: ownerSession,
         );
     }
   }
@@ -236,23 +264,32 @@ class ServicePickerPage extends StatelessWidget {
           _pickerCard(
             context,
             icon: Icons.search_rounded,
-            title: 'Listing',
+            title: 'ListingApp',
             subtitle: 'Browse available properties and book viewings',
-            onTap: () => _openService(context, TanteService.explore),
+            onTap: () => _openService(context, TanteService.listing),
+          ),
+          _pickerCard(
+            context,
+            icon: Icons.badge_outlined,
+            title: 'AgentApp',
+            subtitle:
+                'Manage agent properties, leases, applications, and viewings',
+            onTap: () => _openService(context, TanteService.agent),
           ),
           _pickerCard(
             context,
             icon: Icons.key_rounded,
-            title: 'Tenant',
+            title: 'TenantApp',
             subtitle: 'Leases, invitations, payments, and viewings',
             onTap: () => _openService(context, TanteService.tenant),
           ),
           _pickerCard(
             context,
             icon: Icons.apartment_rounded,
-            title: 'Manager',
-            subtitle: 'Properties, units, leases, and incoming viewings',
-            onTap: () => _openService(context, TanteService.manager),
+            title: 'OwnerApp',
+            subtitle:
+                'Manage your rental properties, units, leases, and viewings',
+            onTap: () => _openService(context, TanteService.owner),
           ),
         ],
       ),

@@ -86,7 +86,7 @@ class RentalProfilePickerPage extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 subtitle: Text(
-                  '${rentalProfileTypeLabel(profile['type'])} profile'
+                  '${rentalProfileTypeLabel(profile['subscriptionPackage'] ?? profile['type'])} profile'
                   '${profile['organizationName'] == null ? '' : ' · ${profile['organizationName']}'}',
                 ),
                 trailing: const Icon(Icons.chevron_right),

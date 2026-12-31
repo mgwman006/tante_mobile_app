@@ -153,7 +153,7 @@ class _ListingsPageState extends State<ListingsPage> {
               )
             : null,
         title: const Text(
-          'tante.',
+          'ListingApp',
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
@@ -172,7 +172,7 @@ class _ListingsPageState extends State<ListingsPage> {
                     showServiceSwitcher(
                       context: context,
                       session: session,
-                      currentService: TanteService.explore,
+                      currentService: TanteService.listing,
                     );
                   } else {
                     Navigator.pushNamed(
@@ -241,7 +241,15 @@ class _ListingsPageState extends State<ListingsPage> {
             )
           else ...[
             ..._listings.asMap().entries.map(
-              (entry) => _buildListingCard(entry.value, entry.key),
+              (entry) => ListingCard(
+                listing: entry.value,
+                index: entry.key,
+                onOpen: () => Navigator.pushNamed(
+                  context,
+                  '/unit-details',
+                  arguments: entry.value.id,
+                ),
+              ),
             ),
             const SizedBox(height: 12),
             Row(
@@ -477,8 +485,22 @@ class _ListingsPageState extends State<ListingsPage> {
       ),
     );
   }
+}
 
-  Widget _buildListingCard(RentalListing listing, int index) {
+class ListingCard extends StatelessWidget {
+  const ListingCard({
+    super.key,
+    required this.listing,
+    required this.index,
+    required this.onOpen,
+  });
+
+  final RentalListing listing;
+  final int index;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
     final location = [
       listing.streetName,
       listing.city,
@@ -539,13 +561,11 @@ class _ListingsPageState extends State<ListingsPage> {
         ],
       ),
     );
-    void openDetails() =>
-        Navigator.pushNamed(context, '/unit-details', arguments: listing.id);
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: openDetails,
+        onTap: onOpen,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -670,7 +690,7 @@ class _ListingsPageState extends State<ListingsPage> {
                           ),
                         ),
                         TextButton.icon(
-                          onPressed: openDetails,
+                          onPressed: onOpen,
                           icon: const Icon(Icons.arrow_forward_rounded),
                           label: const Text('Details'),
                         ),

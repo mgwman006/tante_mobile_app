@@ -4,6 +4,7 @@ import '../../services/session_scope.dart';
 import '../../services/tante_api.dart';
 import '../../tante_colors.dart';
 import '../landlord/widgets/lease_terms_editor.dart';
+import 'agent_details_page.dart';
 
 class UnitDetailsPage extends StatefulWidget {
   const UnitDetailsPage({super.key, required this.unitId, this.api});
@@ -24,7 +25,9 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
   bool _profileLoading = false;
   bool _bookingsLoading = false;
   bool _bookingSubmitting = false;
+  bool _applicationSubmitting = false;
   String? _profileError;
+  String? _bookingsError;
   int _currentImage = 0;
   final PageController _galleryController = PageController();
 
@@ -41,12 +44,16 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
     final globalSession = SessionScope.maybeOf(context)?.session;
     if (_session == null && globalSession != null) {
       _session = globalSession;
-      _unitFuture.then((unit) {
-        if (mounted && _agents.isEmpty && !_profileLoading) {
-          _loadAgentsAndBookings(unit, globalSession);
-        }
-      }, onError: (_) {});
     }
+    _unitFuture.then((unit) {
+      if (!mounted || _agents.isNotEmpty || _profileLoading) return;
+      final session = _session;
+      if (session == null) {
+        _loadAgents(unit);
+      } else {
+        _loadAgentsAndBookings(unit, session);
+      }
+    }, onError: (_) {});
   }
 
   @override
@@ -77,6 +84,7 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
       _agents = const [];
       _unitBookings = const [];
       _profileError = null;
+      _bookingsError = null;
       _profileLoading = true;
     });
     await _loadAgentsAndBookings(unit, session);
@@ -90,12 +98,12 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
     AuthSession session,
   ) async {
     await Future.wait([
-      _loadAgents(unit, session),
+      _loadAgents(unit, token: session.token),
       _loadUnitBookings(unit, session),
     ]);
   }
 
-  Future<void> _loadAgents(RentalUnitDetails unit, AuthSession session) async {
+  Future<void> _loadAgents(RentalUnitDetails unit, {String? token}) async {
     setState(() {
       _agents = const [];
       _profileError = null;
@@ -106,19 +114,16 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
       TanteApiException? lastError;
       for (final agentId in unit.effectiveAgentIds) {
         try {
-          loaded.add(
-            await _api.getRentalProfileDetails(agentId, session.token),
-          );
+          loaded.add(await _api.getAgentProfileDetails(agentId, token));
         } on TanteApiException catch (error) {
           lastError = error;
         }
       }
       if (!mounted) return;
-      if (loaded.isEmpty && lastError != null) {
-        setState(() => _profileError = lastError!.message);
-      } else {
-        setState(() => _agents = loaded);
-      }
+      setState(() {
+        _agents = loaded;
+        _profileError = lastError?.message;
+      });
     } finally {
       if (mounted) setState(() => _profileLoading = false);
     }
@@ -129,7 +134,10 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
     AuthSession session,
   ) async {
     if (!mounted) return;
-    setState(() => _bookingsLoading = true);
+    setState(() {
+      _bookingsLoading = true;
+      _bookingsError = null;
+    });
     try {
       final allBookings = await _api.getTenantViewingBookings(
         session.userId,
@@ -141,8 +149,8 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
             .where((b) => _agentIntId(b['unitId']) == unit.id)
             .toList();
       });
-    } on TanteApiException {
-      // Optional section; ignore if bookings cannot be fetched.
+    } on TanteApiException catch (error) {
+      if (mounted) setState(() => _bookingsError = error.message);
     } finally {
       if (mounted) setState(() => _bookingsLoading = false);
     }
@@ -161,6 +169,166 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
       return;
     }
     await _showViewingRequestDialog(unit);
+  }
+
+  Future<void> _applyForLease(RentalUnitDetails unit) async {
+    if (_session == null) {
+      await _signInToListing(unit);
+      return;
+    }
+    if (_agents.isEmpty) {
+      await _showErrorPopup(
+        'Unable to apply',
+        _profileError ?? 'Agent details are still loading.',
+      );
+      return;
+    }
+    late final List<Map<String, dynamic>> applications;
+    try {
+      applications = await _api.getLeaseApplicationsByRequester(
+        _session!.userId,
+        _session!.token,
+      );
+    } on TanteApiException catch (error) {
+      await _showErrorPopup('Unable to check applications', error.message);
+      return;
+    }
+    if (!mounted) return;
+    final current = applications.where(
+      (application) =>
+          application['unitId']?.toString() == unit.id.toString() &&
+          const {
+            'DRAFT',
+            'AWAITING_PAYMENT',
+            'PAID',
+          }.contains(application['status']),
+    );
+    if (current.isNotEmpty) {
+      await _showErrorPopup(
+        'Application already submitted',
+        'You already have an active application for this unit.',
+      );
+      return;
+    }
+    final firstName = TextEditingController();
+    final lastName = TextEditingController();
+    final idNumber = TextEditingController();
+    final notes = TextEditingController();
+    int? selectedAgentId;
+    final result = await showDialog<_LeaseApplicationForm>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Apply for lease'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<int>(
+                  initialValue: selectedAgentId,
+                  decoration: const InputDecoration(
+                    labelText: 'Choose an agent',
+                  ),
+                  items: _agents
+                      .map((agent) {
+                        final id = _agentIntId(agent['id']);
+                        return DropdownMenuItem<int>(
+                          value: id,
+                          child: Text(agent['name']?.toString() ?? 'Agent'),
+                        );
+                      })
+                      .where((item) => item.value != null)
+                      .toList(),
+                  onChanged: (value) => update(() => selectedAgentId = value),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: firstName,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(labelText: 'First name'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: lastName,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(labelText: 'Last name'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: idNumber,
+                  decoration: const InputDecoration(
+                    labelText: 'ID number (optional)',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: notes,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Notes (optional)',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (selectedAgentId == null ||
+                    firstName.text.trim().isEmpty ||
+                    lastName.text.trim().isEmpty) {
+                  return;
+                }
+                Navigator.pop(
+                  context,
+                  _LeaseApplicationForm(
+                    agentId: selectedAgentId!,
+                    firstName: firstName.text.trim(),
+                    lastName: lastName.text.trim(),
+                    idNumber: idNumber.text.trim(),
+                    notes: notes.text.trim(),
+                  ),
+                );
+              },
+              child: const Text('Submit application'),
+            ),
+          ],
+        ),
+      ),
+    );
+    firstName.dispose();
+    lastName.dispose();
+    idNumber.dispose();
+    notes.dispose();
+    if (result == null || !mounted) return;
+    setState(() => _applicationSubmitting = true);
+    try {
+      await _api.createLeaseApplication(
+        rentalProfileId: result.agentId,
+        unitId: unit.id,
+        requesterUserAccountId: _session!.userId,
+        requesterPhoneNumber: _session!.phoneNumber,
+        firstName: result.firstName,
+        lastName: result.lastName,
+        idNumber: result.idNumber,
+        notes: result.notes,
+        token: _session!.token,
+      );
+      if (mounted) {
+        await _showErrorPopup(
+          'Application submitted',
+          'Your application was sent to the agent for review.',
+        );
+      }
+    } on TanteApiException catch (error) {
+      await _showErrorPopup('Application failed', error.message);
+    } finally {
+      if (mounted) setState(() => _applicationSubmitting = false);
+    }
   }
 
   Future<void> _showErrorPopup(String title, String message) async {
@@ -402,7 +570,9 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
                           ),
                         ],
                       ),
-                      if (_bookingsLoading || _unitBookings.isNotEmpty) ...[
+                      if (_bookingsLoading ||
+                          _bookingsError != null ||
+                          _unitBookings.isNotEmpty) ...[
                         const SizedBox(height: 12),
                         const Text(
                           'Your viewing requests',
@@ -416,7 +586,18 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
                               child: CircularProgressIndicator(),
                             ),
                           )
-                        else
+                        else if (_bookingsError != null) ...[
+                          Text(
+                            _bookingsError!,
+                            style: const TextStyle(color: Colors.red),
+                          ),
+                          TextButton(
+                            onPressed: _session == null
+                                ? null
+                                : () => _loadUnitBookings(unit, _session!),
+                            child: const Text('Retry bookings'),
+                          ),
+                        ] else
                           ..._unitBookings.map((booking) {
                             final status =
                                 booking['status']?.toString() ?? 'PENDING';
@@ -480,10 +661,16 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
 
     final session = _session;
     if (session == null) return;
-    final chosenAgentId =
-        _agentIntId(chosenAgent['id']) ?? unit.rentalProfileId;
+    final chosenAgentId = _agentIntId(chosenAgent['id']);
     final chosenServiceFee = _agentServiceFee(chosenAgent);
-    if (chosenServiceFee == null) return;
+    if (chosenServiceFee == null ||
+        chosenAgentId == null ||
+        !unit.effectiveAgentIds.contains(chosenAgentId)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select a valid listing agent.')),
+      );
+      return;
+    }
 
     setState(() => _bookingSubmitting = true);
     try {
@@ -763,18 +950,9 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                if (_session == null) ...[
-                  Text(
-                    'This listing is managed by ${unit.effectiveAgentIds.length} '
-                    'agent${unit.effectiveAgentIds.length == 1 ? '' : 's'}.',
-                    style: const TextStyle(height: 1.5),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Sign in to view agent details, choose an agent, and schedule a viewing.',
-                    style: TextStyle(color: TanteColors.mutedText, height: 1.5),
-                  ),
-                  const SizedBox(height: 12),
+                if (_session == null &&
+                    !_profileLoading &&
+                    _agents.isEmpty) ...[
                   OutlinedButton(
                     onPressed: () => _signInToListing(unit),
                     child: const Text('Sign in'),
@@ -792,12 +970,11 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
                     style: const TextStyle(color: Colors.red),
                   ),
                   TextButton(
-                    onPressed: _session == null
-                        ? () => _signInToListing(unit)
-                        : () => _loadAgentsAndBookings(unit, _session!),
+                    onPressed: () => _loadAgents(unit, token: _session?.token),
                     child: const Text('Try loading agent details again'),
                   ),
-                ] else if (_agents.isNotEmpty) ...[
+                ],
+                if (_agents.isNotEmpty) ...[
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
@@ -816,14 +993,39 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Choose your agent after selecting Schedule a viewing.',
-                          style: TextStyle(
-                            color: TanteColors.mutedText,
-                            height: 1.4,
-                          ),
-                        ),
+                        const SizedBox(height: 8),
+                        ..._agents.map((agent) {
+                          final agentId = _agentIntId(agent['id']);
+                          final name = agent['name']?.toString() ?? 'Agent';
+                          final fee = _agentServiceFee(agent);
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: CircleAvatar(
+                              child: Text(
+                                name.trim().isEmpty
+                                    ? '?'
+                                    : name.trim()[0].toUpperCase(),
+                              ),
+                            ),
+                            title: Text(name),
+                            subtitle: Text(
+                              'Viewing fee: ${fee == null ? 'Not available' : _formatRent(fee)}'
+                              '${(agent['phoneNumber']?.toString() ?? '').isEmpty ? '' : '\n${agent['phoneNumber']}'}',
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: agentId == null
+                                ? null
+                                : () => Navigator.of(context).push<void>(
+                                    MaterialPageRoute(
+                                      builder: (_) => AgentDetailsPage(
+                                        agentId: agentId,
+                                        api: _api,
+                                        token: _session?.token,
+                                      ),
+                                    ),
+                                  ),
+                          );
+                        }),
                       ],
                     ),
                   ),
@@ -839,9 +1041,24 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
                     label: Text(
                       _bookingSubmitting
                           ? 'Sending request...'
+                          : 'Book viewing',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _applicationSubmitting
+                        ? null
+                        : () => _applyForLease(unit),
+                    icon: const Icon(Icons.assignment_outlined),
+                    label: Text(
+                      _applicationSubmitting
+                          ? 'Submitting application...'
                           : _session == null
-                          ? 'Sign in to schedule viewing'
-                          : 'Schedule a viewing',
+                          ? 'Sign in to apply for lease'
+                          : 'Apply for lease',
                     ),
                   ),
                 ),
@@ -1199,4 +1416,20 @@ class _UnitDetailsPageState extends State<UnitDetailsPage> {
         .map((word) => '${word[0].toUpperCase()}${word.substring(1)}')
         .join(' ');
   }
+}
+
+class _LeaseApplicationForm {
+  const _LeaseApplicationForm({
+    required this.agentId,
+    required this.firstName,
+    required this.lastName,
+    required this.idNumber,
+    required this.notes,
+  });
+
+  final int agentId;
+  final String firstName;
+  final String lastName;
+  final String idNumber;
+  final String notes;
 }
