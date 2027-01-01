@@ -90,6 +90,16 @@ class _OwnerViewingsPageState extends State<OwnerViewingsPage> {
 
   List<Map<String, dynamic>> get _filteredBookings {
     if (_statusFilter == 'ALL') return _bookings;
+    if (_statusFilter == 'SETTLED') {
+      return _bookings
+          .where(
+            (booking) =>
+                booking['status'] == 'CLOSED' ||
+                (booking['outcome'] is Map &&
+                    booking['outcome']['type'] != null),
+          )
+          .toList();
+    }
     return _bookings
         .where((booking) => booking['status'] == _statusFilter)
         .toList();
@@ -324,6 +334,7 @@ class _OwnerViewingsPageState extends State<OwnerViewingsPage> {
           ),
           items: [
             const DropdownMenuItem(value: 'ALL', child: Text('All statuses')),
+            const DropdownMenuItem(value: 'SETTLED', child: Text('Settled')),
             ..._bookingStatuses.map(
               (status) => DropdownMenuItem(
                 value: status,
@@ -407,7 +418,6 @@ class _BookingCard extends StatelessWidget {
     final status = booking['status']?.toString() ?? 'UNKNOWN';
     final paymentStatus = booking['paymentStatus']?.toString() ?? 'UNKNOWN';
     final serviceFee = _doubleValue(booking['serviceFee']) ?? 0;
-    final canApprove = serviceFee <= 0 || paymentStatus == 'PAID';
     final outcome = booking['outcome'] is Map
         ? Map<String, dynamic>.from(booking['outcome'] as Map)
         : null;
@@ -479,13 +489,13 @@ class _BookingCard extends StatelessWidget {
                 ].join(' — '),
               ),
             const SizedBox(height: 12),
-            if (status == 'PENDING' || status == 'DRAFT')
+            if (status == 'DRAFT')
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
                   FilledButton(
-                    onPressed: loading || !canApprove ? null : onApprove,
+                    onPressed: loading ? null : onApprove,
                     child: loading
                         ? const SizedBox(
                             height: 18,
@@ -498,11 +508,6 @@ class _BookingCard extends StatelessWidget {
                     onPressed: loading ? null : onReject,
                     child: const Text('Reject'),
                   ),
-                  if (!canApprove)
-                    const Text(
-                      'Payment must be completed before approval.',
-                      style: TextStyle(fontSize: 12),
-                    ),
                 ],
               )
             else if (status == 'CONFIRMED')
