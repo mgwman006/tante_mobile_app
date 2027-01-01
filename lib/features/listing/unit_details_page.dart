@@ -3,7 +3,7 @@ import '../../login.dart';
 import '../../services/session_scope.dart';
 import '../../services/tante_api.dart';
 import '../../tante_colors.dart';
-import '../landlord/widgets/lease_terms_editor.dart';
+import '../owner/widgets/lease_terms_editor.dart';
 import 'agent_details_page.dart';
 
 class UnitDetailsPage extends StatefulWidget {

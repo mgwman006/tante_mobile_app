@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
-import 'package:tante/features/landlord/pages/create_property_page.dart';
-import 'package:tante/features/landlord/pages/create_lease_page.dart';
-import 'package:tante/features/landlord/pages/create_rental_unit_flow_page.dart';
-import 'package:tante/features/landlord/pages/landlord_leases_page.dart';
-import 'package:tante/features/landlord/pages/landlord_properties_page.dart';
-import 'package:tante/features/landlord/pages/landlord_units_page.dart';
-import 'package:tante/features/landlord/pages/property_details_page.dart';
-import 'package:tante/features/landlord/pages/landlord_viewings_page.dart';
+import 'package:tante/features/owner/pages/create_property_page.dart';
+import 'package:tante/features/owner/pages/create_lease_page.dart';
+import 'package:tante/features/owner/pages/create_rental_unit_flow_page.dart';
+import 'package:tante/features/owner/pages/owner_leases_page.dart';
+import 'package:tante/features/owner/pages/owner_properties_page.dart';
+import 'package:tante/features/owner/pages/owner_units_page.dart';
+import 'package:tante/features/owner/pages/property_details_page.dart';
+import 'package:tante/features/owner/pages/owner_viewings_page.dart';
 import 'package:tante/services/session_scope.dart';
 import 'package:tante/services/tante_api.dart';
 
@@ -36,6 +36,8 @@ class _AgentHomePageState extends State<AgentHomePage> {
   List<Map<String, dynamic>> _invitations = const [];
   String? _invitationError;
   Map<String, dynamic>? _virtualAccount;
+  String? _virtualAccountError;
+  bool _loadingVirtualAccount = false;
   Map<String, dynamic>? _profile;
   bool _loading = true;
   String? _error;
@@ -146,7 +148,37 @@ class _AgentHomePageState extends State<AgentHomePage> {
       ])
         _loadSection(section),
       _loadInvitations(),
+      _loadVirtualAccount(_generation),
     ]);
+  }
+
+  Future<void> _loadVirtualAccount(int generation) async {
+    final id = int.tryParse(_profile?['id']?.toString() ?? '');
+    if (id == null) return;
+    setState(() {
+      _loadingVirtualAccount = true;
+      _virtualAccountError = null;
+    });
+    try {
+      final account = await _api.getRentalProfileVirtualAccount(
+        id,
+        widget.session.token,
+      );
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _virtualAccount = account;
+        _loadingVirtualAccount = false;
+      });
+    } on TanteApiException catch (error) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _virtualAccount = null;
+        _virtualAccountError = error.statusCode == 404
+            ? 'No Ewallet is set up for this profile yet.'
+            : error.message;
+        _loadingVirtualAccount = false;
+      });
+    }
   }
 
   Future<void> _loadSection(String section) async {
@@ -438,65 +470,80 @@ class _AgentHomePageState extends State<AgentHomePage> {
     final controller = TextEditingController(
       text: _profile?['viewingServiceFee']?.toString() ?? '',
     );
-    final value = await showDialog<double>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Update viewing fee'),
-        content: TextField(
-          controller: controller,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(labelText: 'Fee (TZS)'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final raw = controller.text.trim();
-              final amount = double.tryParse(raw);
-              if (!RegExp(r'^\d{1,10}(?:\.\d{1,2})?$').hasMatch(raw) ||
-                  amount == null ||
-                  !amount.isFinite) {
-                _showMessage(
-                  'Enter a non-negative fee with up to two decimals.',
-                );
-                return;
-              }
-              Navigator.pop(context, amount);
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (value == null || !mounted) return;
     try {
-      final profile = await _api.updateViewingServiceFee(
-        rentalProfileId: id,
-        viewingServiceFee: value,
-        token: widget.session.token,
+      final value = await showDialog<double>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Update viewing fee'),
+          content: TextField(
+            controller: controller,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Fee (TZS)'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final raw = controller.text.trim();
+                final amount = double.tryParse(raw);
+                if (!RegExp(r'^\d{1,10}(?:\.\d{1,2})?$').hasMatch(raw) ||
+                    amount == null ||
+                    !amount.isFinite) {
+                  _showMessage(
+                    'Enter a non-negative fee with up to two decimals.',
+                  );
+                  return;
+                }
+                Navigator.pop(context, amount);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
       );
-      if (mounted) setState(() => _profile = {...?_profile, ...profile});
-    } on TanteApiException catch (error) {
-      if (mounted) _showMessage(error.message);
+      if (value == null || !mounted) return;
+      try {
+        final profile = await _api.updateViewingServiceFee(
+          rentalProfileId: id,
+          viewingServiceFee: value,
+          token: widget.session.token,
+        );
+        if (mounted) setState(() => _profile = {...?_profile, ...profile});
+      } on TanteApiException catch (error) {
+        if (mounted) _showMessage(error.message);
+      }
+    } finally {
+      controller.dispose();
     }
   }
 
   Future<void> _changePackage() async {
     final id = int.tryParse(_profile?['id']?.toString() ?? '');
     if (id == null) return;
-    final availableOrganizations = widget.session.memberships
-        .map((item) => int.tryParse(item['organizationId']?.toString() ?? ''))
-        .whereType<int>()
-        .where((value) => value > 0)
-        .toSet();
     var package = _profile?['subscriptionPackage']?.toString() ?? 'INDIVIDUAL';
     var organizationId = int.tryParse(
       _profile?['organizationId']?.toString() ?? '',
     );
+
+    // Get organizations to show based on profile attachment
+    List<Map<String, dynamic>> organizationsToShow;
+    if (organizationId != null && organizationId > 0) {
+      // Profile has an organization, show only that one
+      organizationsToShow = widget.session.memberships.where((m) {
+        final orgId = int.tryParse(m['organizationId']?.toString() ?? '');
+        return orgId == organizationId;
+      }).toList();
+    } else {
+      // No organization attached, show all available
+      organizationsToShow = widget.session.memberships.where((m) {
+        final orgId = int.tryParse(m['organizationId']?.toString() ?? '');
+        return orgId != null && orgId > 0;
+      }).toList();
+    }
+
     final selection = await showDialog<(String, int?)>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -525,37 +572,35 @@ class _AgentHomePageState extends State<AgentHomePage> {
               ),
               if (package != 'INDIVIDUAL') ...[
                 const SizedBox(height: 12),
-                DropdownButtonFormField<int>(
-                  initialValue: availableOrganizations.contains(organizationId)
-                      ? organizationId
-                      : null,
-                  decoration: const InputDecoration(labelText: 'Organization'),
-                  items: widget.session.memberships
-                      .map((membership) {
-                        final orgId = int.tryParse(
-                          membership['organizationId']?.toString() ?? '',
-                        );
-                        if (orgId == null ||
-                            !availableOrganizations.contains(orgId)) {
-                          return null;
-                        }
-                        return DropdownMenuItem<int>(
-                          value: orgId,
-                          child: Text(
-                            membership['organizationName']?.toString() ??
-                                'Organization $orgId',
-                          ),
-                        );
-                      })
-                      .whereType<DropdownMenuItem<int>>()
-                      .toList(),
-                  onChanged: (value) => update(() => organizationId = value),
-                ),
-                if (availableOrganizations.isEmpty)
+                if (organizationsToShow.isNotEmpty)
+                  DropdownButtonFormField<int>(
+                    initialValue: organizationId,
+                    decoration: const InputDecoration(
+                      labelText: 'Organization',
+                    ),
+                    items: organizationsToShow
+                        .map((membership) {
+                          final orgId = int.tryParse(
+                            membership['organizationId']?.toString() ?? '',
+                          );
+                          if (orgId == null) return null;
+                          return DropdownMenuItem<int>(
+                            value: orgId,
+                            child: Text(
+                              membership['organizationName']?.toString() ??
+                                  'Organization $orgId',
+                            ),
+                          );
+                        })
+                        .whereType<DropdownMenuItem<int>>()
+                        .toList(),
+                    onChanged: (value) => update(() => organizationId = value),
+                  )
+                else
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
                     child: Text(
-                      'Select an organization membership before choosing this package.',
+                      'No organizations available. Please select an organization membership.',
                     ),
                   ),
               ],
@@ -567,9 +612,7 @@ class _AgentHomePageState extends State<AgentHomePage> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed:
-                  package != 'INDIVIDUAL' &&
-                      !availableOrganizations.contains(organizationId)
+              onPressed: package != 'INDIVIDUAL' && organizationsToShow.isEmpty
                   ? null
                   : () => Navigator.pop(context, (
                       package,
@@ -590,48 +633,6 @@ class _AgentHomePageState extends State<AgentHomePage> {
         token: widget.session.token,
       );
       if (mounted) setState(() => _profile = {...?_profile, ...profile});
-    } on TanteApiException catch (error) {
-      if (mounted) _showMessage(error.message);
-    }
-  }
-
-  Future<void> _openVirtualAccount() async {
-    final id = int.tryParse(_profile?['id']?.toString() ?? '');
-    if (id == null) return;
-    try {
-      Map<String, dynamic> account;
-      try {
-        account = await _api.getRentalProfileVirtualAccount(
-          id,
-          widget.session.token,
-        );
-      } on TanteApiException catch (error) {
-        if (error.statusCode != 404) rethrow;
-        account = await _api.createRentalProfileVirtualAccount(
-          id,
-          widget.session.token,
-        );
-      }
-      if (mounted) {
-        setState(() => _virtualAccount = account);
-        await showDialog<void>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Agent Ewallet'),
-            content: Text(
-              '${account['currency']} ${account['balance']}\n'
-              'Status: ${account['active'] == true ? 'Active' : 'Inactive'}\n'
-              'Account type: ${account['accountType']}',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Close'),
-              ),
-            ],
-          ),
-        );
-      }
     } on TanteApiException catch (error) {
       if (mounted) _showMessage(error.message);
     }
@@ -776,7 +777,7 @@ class _AgentHomePageState extends State<AgentHomePage> {
     );
     final page = switch (_tab) {
       0 => const SizedBox.shrink(),
-      1 => LandlordUnitsPage(
+      1 => OwnerUnitsPage(
         key: ValueKey('units-$profileId-$_generation'),
         api: _api,
         session: widget.session,
@@ -790,7 +791,7 @@ class _AgentHomePageState extends State<AgentHomePage> {
       ),
       4 => _sectionPage(
         'properties',
-        LandlordPropertiesPage(
+        OwnerPropertiesPage(
           properties: _properties,
           onAddProperty: _addProperty,
           onOpenProperty: _openProperty,
@@ -798,7 +799,7 @@ class _AgentHomePageState extends State<AgentHomePage> {
       ),
       5 => _sectionPage(
         'leases',
-        LandlordLeasesPage(
+        OwnerLeasesPage(
           leases: _leases,
           api: _api,
           token: widget.session.token,
@@ -817,7 +818,7 @@ class _AgentHomePageState extends State<AgentHomePage> {
           },
         ),
       ),
-      2 => LandlordViewingsPage(
+      2 => OwnerViewingsPage(
         key: ValueKey('viewings-$profileId-$_generation'),
         api: _api,
         rentalProfileId: profileId,
@@ -900,7 +901,6 @@ class _AgentHomePageState extends State<AgentHomePage> {
                     ('Lease Applications', Icons.assignment_outlined, 3),
                     ('Leases', Icons.description_outlined, 5),
                     ('Invitations', Icons.mark_email_unread_outlined, 6),
-                    ('Account', Icons.account_circle_outlined, 7),
                   ])
                     ListTile(
                       leading: Icon(entry.$2),
@@ -910,14 +910,6 @@ class _AgentHomePageState extends State<AgentHomePage> {
                         setState(() => _tab = entry.$3);
                       },
                     ),
-                  ListTile(
-                    leading: const Icon(Icons.switch_account_outlined),
-                    title: const Text('Switch agent profile'),
-                    onTap: () {
-                      Navigator.pop(context);
-                      _switchAgentProfile();
-                    },
-                  ),
                   ListTile(
                     leading: const Icon(Icons.refresh),
                     title: const Text('Refresh'),
@@ -946,8 +938,16 @@ class _AgentHomePageState extends State<AgentHomePage> {
           ],
         ),
         bottomNavigationBar: NavigationBar(
-          selectedIndex: _tab < 4 ? _tab : 0,
-          onDestinationSelected: (index) => setState(() => _tab = index),
+          selectedIndex: switch (_tab) {
+            0 => 0,
+            1 => 1,
+            2 => 2,
+            7 => 3,
+            _ => 0,
+          },
+          onDestinationSelected: (index) {
+            setState(() => _tab = index == 3 ? 7 : index);
+          },
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.grid_view_rounded),
@@ -962,8 +962,8 @@ class _AgentHomePageState extends State<AgentHomePage> {
               label: 'Viewings',
             ),
             NavigationDestination(
-              icon: Icon(Icons.assignment_outlined),
-              label: 'Lease Applications',
+              icon: Icon(Icons.account_circle_outlined),
+              label: 'Account',
             ),
           ],
         ),
@@ -972,71 +972,183 @@ class _AgentHomePageState extends State<AgentHomePage> {
   }
 
   Widget _account() => ListView(
+    key: const ValueKey('agent-account'),
     padding: const EdgeInsets.all(20),
     children: [
-      Text(
-        _profile?['name']?.toString() ?? 'Agent profile',
-        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-      ),
-      ListTile(
-        title: const Text('Profile ID'),
-        subtitle: Text(_profile?['id']?.toString() ?? '—'),
-      ),
-      ListTile(
-        title: const Text('Email'),
-        subtitle: Text(
-          _profile?['email']?.toString() ?? widget.session.email ?? '—',
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.account_balance_wallet_outlined),
+                  SizedBox(width: 8),
+                  Text(
+                    'Tante Ewallet',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (_loadingVirtualAccount)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_virtualAccountError != null)
+                Row(
+                  children: [
+                    Expanded(child: Text(_virtualAccountError!)),
+                    IconButton(
+                      tooltip: 'Retry wallet',
+                      onPressed: () => _loadVirtualAccount(_generation),
+                      icon: const Icon(Icons.refresh),
+                    ),
+                  ],
+                )
+              else if (_virtualAccount == null)
+                const Text('Wallet details are unavailable.')
+              else ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE6F4F1),
+                    border: Border.all(color: const Color(0xFFB6D9D3)),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Available balance',
+                              style: TextStyle(color: Color(0xFF475569)),
+                            ),
+                          ),
+                          _walletStatus(_virtualAccount!['active'] == true),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        '${_virtualAccount!['currency'] ?? ''} ${_walletAmount(_virtualAccount!['balance'])}',
+                        style: const TextStyle(
+                          color: Color(0xFF0F172A),
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: null,
+                        child: const Text('Withdraw'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
-      ListTile(
-        title: const Text('Phone number'),
-        subtitle: Text(widget.session.phoneNumber),
-      ),
-      ListTile(
-        title: const Text('Organization'),
-        subtitle: Text(
-          _profile?['organizationName']?.toString() ??
-              _profile?['organizationId']?.toString() ??
-              '—',
-        ),
-      ),
-      ListTile(
-        title: const Text('Viewing fee'),
-        subtitle: Text(_profile?['viewingServiceFee']?.toString() ?? 'Not set'),
-        trailing: IconButton(
-          tooltip: 'Edit viewing fee',
-          onPressed: _editViewingFee,
-          icon: const Icon(Icons.edit_outlined),
-        ),
-      ),
-      ListTile(
-        title: const Text('Profile package'),
-        subtitle: Text(
-          _profile?['subscriptionPackage']?.toString() ?? 'Individual',
-        ),
-        trailing: IconButton(
-          tooltip: 'Change package',
-          onPressed: _changePackage,
-          icon: const Icon(Icons.tune),
-        ),
-      ),
-      ListTile(
-        title: const Text('Agent Ewallet'),
-        subtitle: Text(
-          _virtualAccount == null
-              ? 'View or create your profile virtual account'
-              : '${_virtualAccount!['currency']} ${_virtualAccount!['balance']}',
-        ),
-        trailing: IconButton(
-          tooltip: 'Open agent Ewallet',
-          onPressed: _openVirtualAccount,
-          icon: const Icon(Icons.account_balance_wallet_outlined),
-        ),
-      ),
+      const SizedBox(height: 8),
       OutlinedButton.icon(
-        onPressed: _switchService,
-        icon: const Icon(Icons.apps),
-        label: const Text('Switch service'),
+        onPressed: _switchAgentProfile,
+        icon: const Icon(Icons.switch_account_outlined),
+        label: const Text('Switch agent profile'),
+      ),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Profile',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Refresh profile',
+                    icon: const Icon(Icons.refresh),
+                    onPressed: _profile == null
+                        ? null
+                        : () => _loadDashboard(_profile!),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final tileWidth = constraints.maxWidth > 500
+                      ? (constraints.maxWidth - 12) / 2
+                      : constraints.maxWidth;
+                  return Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      _profileDetail(
+                        'Name',
+                        _profile?['name']?.toString() ?? 'Agent profile',
+                        tileWidth,
+                      ),
+                      _profileDetail(
+                        'Profile ID',
+                        _profile?['id']?.toString() ?? '—',
+                        tileWidth,
+                      ),
+                      _profileDetail(
+                        'Email',
+                        _profile?['email']?.toString() ??
+                            widget.session.email ??
+                            '—',
+                        tileWidth,
+                      ),
+                      _profileDetail(
+                        'Phone',
+                        _profile?['phoneNumber']?.toString() ??
+                            widget.session.phoneNumber,
+                        tileWidth,
+                      ),
+                      _profileDetail(
+                        'Subscription package',
+                        _profile?['subscriptionPackage']?.toString() ??
+                            'Individual',
+                        tileWidth,
+                        onEdit: _changePackage,
+                        editTooltip: 'Change package',
+                      ),
+                      _profileDetail(
+                        'Organization',
+                        _profile?['organizationName']?.toString() ??
+                            _profile?['organizationId']?.toString() ??
+                            '—',
+                        tileWidth,
+                      ),
+                      _profileDetail(
+                        'Viewing service fee',
+                        _profile?['viewingServiceFee']?.toString() ?? 'Not set',
+                        tileWidth,
+                        onEdit: _editViewingFee,
+                        editTooltip: 'Change viewing fee',
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
       ),
       OutlinedButton.icon(
         onPressed: _logout,
@@ -1045,6 +1157,87 @@ class _AgentHomePageState extends State<AgentHomePage> {
       ),
     ],
   );
+
+  Widget _profileDetail(
+    String label,
+    String value,
+    double width, {
+    VoidCallback? onEdit,
+    String? editTooltip,
+  }) => SizedBox(
+    width: width,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                if (onEdit != null)
+                  IconButton(
+                    tooltip: editTooltip,
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
+                    onPressed: onEdit,
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              value,
+              style: const TextStyle(
+                color: Color(0xFF0F172A),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _walletStatus(bool active) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: active ? const Color(0xFF15803D) : const Color(0xFF475569),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      child: Text(
+        active ? 'Active' : 'Inactive',
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+  );
+
+  String _walletAmount(Object? value) {
+    final amount = value is num ? value : num.tryParse(value?.toString() ?? '');
+    if (amount == null || !amount.isFinite) return '—';
+    return amount.toString();
+  }
 
   Widget _profilePicker() => Scaffold(
     appBar: AppBar(

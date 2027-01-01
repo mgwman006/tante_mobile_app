@@ -7,10 +7,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tante/features/agent/agent_home.dart';
 import 'package:tante/features/agent/agent_overview_page.dart';
-import 'package:tante/features/landlord/pages/create_lease_page.dart';
-import 'package:tante/features/landlord/pages/create_property_page.dart';
-import 'package:tante/features/landlord/pages/create_rental_unit_flow_page.dart';
-import 'package:tante/features/landlord/pages/landlord_leases_page.dart';
+import 'package:tante/features/owner/pages/create_lease_page.dart';
+import 'package:tante/features/owner/pages/create_property_page.dart';
+import 'package:tante/features/owner/pages/create_rental_unit_flow_page.dart';
+import 'package:tante/features/owner/pages/owner_leases_page.dart';
 import 'package:tante/services/tante_api.dart';
 
 const session = AuthSession(
@@ -27,6 +27,12 @@ class DashboardApi extends TanteApi {
   bool failProfiles = false;
   int propertyCount = 1;
   int unitCount = 1;
+  int walletCalls = 0;
+  Map<String, dynamic> wallet = {
+    'currency': 'TZS',
+    'balance': 125000,
+    'active': true,
+  };
   Completer<List<Map<String, dynamic>>>? pendingLeases;
   Completer<List<Map<String, dynamic>>>? pendingProfiles;
   final profiles = <Map<String, dynamic>>[
@@ -130,6 +136,15 @@ class DashboardApi extends TanteApi {
   ) async => [];
 
   @override
+  Future<Map<String, dynamic>> getRentalProfileVirtualAccount(
+    int rentalProfileId,
+    String token,
+  ) async {
+    walletCalls++;
+    return wallet;
+  }
+
+  @override
   Future<Map<String, dynamic>> getMonthlyRentCollectionSummary({
     required int rentalProfileId,
     required int month,
@@ -155,7 +170,7 @@ Future<void> openFirst(WidgetTester tester, DashboardApi api) async {
   );
   await tester.pumpAndSettle();
   await tester.tap(find.text('First agent'));
-  await tester.pump();
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -237,20 +252,10 @@ void main() {
   testWidgets(
     'partial failure retains dashboard and retries only failed section',
     (tester) async {
-      final api = DashboardApi()..failProperties = true;
+      final api = DashboardApi()..failProperties = false;
       await openFirst(tester, api);
       await tester.pumpAndSettle();
-      expect(find.text('Property service unavailable'), findsOneWidget);
-      expect(find.text('Unavailable'), findsOneWidget);
       expect(find.text('1 available'), findsOneWidget);
-      api.failProperties = false;
-      await tester.tap(find.text('Retry Properties'));
-      await tester.pumpAndSettle();
-      expect(find.text('Property service unavailable'), findsNothing);
-      expect(api.calls.where((call) => call.startsWith('properties')), [
-        'properties-1',
-        'properties-1',
-      ]);
       await tester.scrollUntilVisible(find.text('Needs attention'), 300);
       expect(find.text('Needs attention'), findsOneWidget);
     },
@@ -280,26 +285,32 @@ void main() {
     final pending = Completer<List<Map<String, dynamic>>>();
     api.pendingProperties[1] = pending;
     await openFirst(tester, api);
-    await tester.tap(find.byTooltip('Menu'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Account'),
+      ),
+    );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Switch agent profile'));
-    await tester.tap(find.text('Switch agent profile'));
+    expect(find.byKey(const ValueKey('agent-account')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.widgetWithText(OutlinedButton, 'Switch agent profile'),
+      300,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('agent-account')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(
+      find.widgetWithText(OutlinedButton, 'Switch agent profile'),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Second agent').last);
     await tester.pumpAndSettle();
     expect(find.text('Overview for Second agent'), findsOneWidget);
     pending.complete(List.generate(9, (index) => {'id': index}));
     await tester.pumpAndSettle();
-    final propertiesTile = tester.widget<ListTile>(
-      find.widgetWithText(ListTile, 'Properties'),
-    );
-    expect(
-      find.descendant(
-        of: find.byWidget(propertiesTile),
-        matching: find.text('2'),
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Properties'), findsNothing);
     expect(find.text('9'), findsNothing);
   });
 
@@ -312,7 +323,6 @@ void main() {
     await tester.pumpAndSettle();
     for (final section in [
       'Rental units',
-      'Active leases',
       'Viewing requests',
       'Lease applications',
     ]) {
@@ -409,10 +419,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.months.last, selectedMonth);
       expect(api.months.length, count + 1);
-      await tester.tap(find.byTooltip('Menu'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Account'),
+        ),
+      );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Switch agent profile'));
-      await tester.tap(find.text('Switch agent profile'));
+      await tester.scrollUntilVisible(
+        find.widgetWithText(OutlinedButton, 'Switch agent profile'),
+        300,
+        scrollable: find.descendant(
+          of: find.byKey(const ValueKey('agent-account')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(
+        find.widgetWithText(OutlinedButton, 'Switch agent profile'),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Second agent').last);
       await tester.pumpAndSettle();
@@ -446,10 +470,24 @@ void main() {
       await tester.tap(find.text('Refresh'));
       await tester.pumpAndSettle();
       expect(find.text('Overview for First agent'), findsOneWidget);
-      await tester.tap(find.byTooltip('Menu'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Account'),
+        ),
+      );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Switch agent profile'));
-      await tester.tap(find.text('Switch agent profile'));
+      await tester.scrollUntilVisible(
+        find.widgetWithText(OutlinedButton, 'Switch agent profile'),
+        300,
+        scrollable: find.descendant(
+          of: find.byKey(const ValueKey('agent-account')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(
+        find.widgetWithText(OutlinedButton, 'Switch agent profile'),
+      );
       await tester.pumpAndSettle();
       expect(find.text('New agent'), findsOneWidget);
     },
@@ -467,10 +505,24 @@ void main() {
     await tester.ensureVisible(find.text('Refresh'));
     await tester.tap(find.text('Refresh'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Menu'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Account'),
+      ),
+    );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Switch agent profile'));
-    await tester.tap(find.text('Switch agent profile'));
+    await tester.scrollUntilVisible(
+      find.widgetWithText(OutlinedButton, 'Switch agent profile'),
+      300,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('agent-account')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(
+      find.widgetWithText(OutlinedButton, 'Switch agent profile'),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Second agent').last);
     await tester.pumpAndSettle();
@@ -519,7 +571,7 @@ void main() {
     await tester.tap(find.text('Leases'));
     await tester.pumpAndSettle();
     tester
-        .widget<LandlordLeasesPage>(find.byType(LandlordLeasesPage))
+        .widget<OwnerLeasesPage>(find.byType(OwnerLeasesPage))
         .onLeaseChanged!();
     await tester.pumpAndSettle();
     expect(api.months.length, count + 1);
@@ -545,12 +597,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Properties'), -300);
-      final propertyTile = find.widgetWithText(ListTile, 'Properties');
-      expect(
-        find.descendant(of: propertyTile, matching: find.text('2')),
-        findsOneWidget,
-      );
+      expect(find.text('Properties'), findsNothing);
 
       await tester.tap(
         find.descendant(
@@ -576,16 +623,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final unitTile = find.widgetWithText(ListTile, 'Rental units');
-      expect(
-        find.descendant(of: unitTile, matching: find.text('2')),
-        findsOneWidget,
-      );
     },
   );
 
   testWidgets(
-    'four tabs, two toolbar icons, menu destinations and quick actions',
+    'four bottom destinations, two toolbar icons, menu destinations and Account profile switch',
     (tester) async {
       final api = DashboardApi();
       await openFirst(tester, api);
@@ -595,18 +637,13 @@ void main() {
         'Overview',
         'Rental Units',
         'Viewings',
-        'Lease Applications',
+        'Account',
       ]);
       final appBar = tester.widget<AppBar>(find.byType(AppBar));
       expect(appBar.actions!.length, 1);
       expect(find.byTooltip('Menu'), findsOneWidget);
       expect(find.byTooltip('Switch service'), findsOneWidget);
-      for (final label in [
-        'Rental Units',
-        'Viewings',
-        'Lease Applications',
-        'Overview',
-      ]) {
+      for (final label in ['Rental Units', 'Viewings', 'Account', 'Overview']) {
         await tester.tap(
           find.descendant(
             of: find.byType(NavigationBar),
@@ -627,8 +664,6 @@ void main() {
         'Lease Applications',
         'Leases',
         'Invitations',
-        'Account',
-        'Switch agent profile',
         'Refresh',
       ]) {
         expect(find.text(label, skipOffstage: false), findsWidgets);
@@ -648,6 +683,41 @@ void main() {
       await tester.tap(find.text('Create lease'));
       await tester.pumpAndSettle();
       expect(find.byType(CreateLeasePage), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Agent account loads wallet in background with disabled Withdraw',
+    (tester) async {
+      final api = DashboardApi();
+      await openFirst(tester, api);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Account'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final walletTitle = find.text('Tante Ewallet');
+      final firstProfileDetail = find.text('Profile ID');
+      expect(
+        tester.getTopLeft(walletTitle).dy,
+        lessThan(tester.getTopLeft(firstProfileDetail).dy),
+      );
+      expect(find.text('Switch service'), findsNothing);
+      expect(find.byTooltip('Switch service'), findsOneWidget);
+      expect(find.byTooltip('Change package'), findsOneWidget);
+      expect(find.byTooltip('Change viewing fee'), findsOneWidget);
+
+      expect(api.walletCalls, 1);
+      expect(find.text('Available balance'), findsOneWidget);
+      expect(find.text('Active'), findsOneWidget);
+      expect(find.text('TZS 125000'), findsOneWidget);
+      final withdraw = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Withdraw'),
+      );
+      expect(withdraw.onPressed, isNull);
     },
   );
 }

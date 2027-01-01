@@ -136,7 +136,7 @@ Future<void> showServiceSwitcher({
         arguments: tenantSession,
       );
     case TanteService.owner:
-      final ownerSession = sessionWithRole(session, 'Landlord');
+      final ownerSession = sessionWithRole(session, 'Owner');
       SessionScope.maybeOf(context)?.setSession(ownerSession);
       Navigator.pushNamedAndRemoveUntil(
         context,
@@ -210,7 +210,7 @@ class ServicePickerPage extends StatelessWidget {
           arguments: tenantSession,
         );
       case TanteService.owner:
-        final ownerSession = sessionWithRole(session, 'Landlord');
+        final ownerSession = sessionWithRole(session, 'Owner');
         SessionScope.maybeOf(context)?.setSession(ownerSession);
         Navigator.pushNamedAndRemoveUntil(
           context,

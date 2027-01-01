@@ -6,7 +6,7 @@ import 'package:tante/features/listing/listings_page.dart';
 import 'package:tante/features/listing/unit_details_page.dart';
 import 'package:tante/features/auth/create_account_page.dart';
 import 'package:tante/features/auth/complete_user_profile_page.dart';
-import 'package:tante/features/landlord/pages/create_rental_unit_flow_page.dart';
+import 'package:tante/features/owner/pages/create_rental_unit_flow_page.dart';
 import 'package:tante/services/session_scope.dart';
 import 'package:tante/services/tante_api.dart';
 import 'package:tante/tante_colors.dart';
@@ -136,9 +136,7 @@ class _MyAppState extends State<MyApp> {
                   ? arguments
                   : arguments is String
                   ? LoginRouteArgs(
-                      redirectRole: arguments == 'Tenant'
-                          ? 'Tenant'
-                          : 'Landlord',
+                      redirectRole: arguments == 'Tenant' ? 'Tenant' : 'Owner',
                     )
                   : const LoginRouteArgs();
               return MaterialPageRoute<AuthSession>(

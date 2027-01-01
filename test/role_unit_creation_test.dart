@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:tante/features/landlord/pages/create_rental_unit_flow_page.dart';
-import 'package:tante/features/landlord/pages/create_unit_page.dart';
-import 'package:tante/features/landlord/pages/landlord_units_page.dart';
-import 'package:tante/features/landlord/pages/property_details_page.dart';
+import 'package:tante/features/owner/pages/create_rental_unit_flow_page.dart';
+import 'package:tante/features/owner/pages/create_unit_page.dart';
+import 'package:tante/features/owner/pages/owner_units_page.dart';
+import 'package:tante/features/owner/pages/property_details_page.dart';
 import 'package:tante/services/tante_api.dart';
 
 http.Response ok(Object? data) =>
@@ -17,7 +17,7 @@ AuthSession session(String role) =>
     AuthSession(phoneNumber: '123', token: 'token', userId: 12, role: role);
 
 void main() {
-  for (final role in ['Agent', 'Landlord']) {
+  for (final role in ['Agent', 'Owner']) {
     final agent = role == 'Agent';
     final profilePath = agent ? 'agents' : 'owners';
     final unitRole = agent ? 'agent' : 'owner';
@@ -112,7 +112,7 @@ void main() {
       expect(body.containsKey('rentalProfileId'), isFalse);
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
-      expect(find.byType(LandlordUnitsPage), findsOneWidget);
+      expect(find.byType(OwnerUnitsPage), findsOneWidget);
       expect(
         requests.any((r) => r.url.path.endsWith('/v1/units/$unitRole/27')),
         isTrue,
@@ -314,7 +314,7 @@ void main() {
         }),
       );
       await api.createOwnerProfile(
-        session: session('Landlord'),
+        session: session('Owner'),
         name: ' Home ',
         phoneNumber: '123',
         subscriptionPackage: 'INDIVIDUAL',
@@ -329,7 +329,7 @@ void main() {
         'viewingServiceFee': 0,
       });
       await expectLater(
-        api.getOwnerProfiles(session('Landlord')),
+        api.getOwnerProfiles(session('Owner')),
         throwsA(isA<TanteApiException>()),
       );
     },

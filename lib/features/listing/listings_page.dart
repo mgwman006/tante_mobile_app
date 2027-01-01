@@ -142,7 +142,7 @@ class _ListingsPageState extends State<ListingsPage> {
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 16),
               ),
-              onPressed: () => Navigator.pop(dialogContext, 'Landlord'),
+              onPressed: () => Navigator.pop(dialogContext, 'Owner'),
               icon: const Icon(Icons.home_work_outlined),
               label: const Text('Owner'),
             ),

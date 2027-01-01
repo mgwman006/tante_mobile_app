@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tante/features/landlord/widgets/unit_share_dialog.dart';
+import 'package:tante/features/owner/widgets/unit_share_dialog.dart';
 
 void main() {
   test('unit links require a configured public HTTP URL', () {

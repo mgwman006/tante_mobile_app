@@ -149,13 +149,6 @@ class _AgentOverviewPageState extends State<AgentOverviewPage> {
         Text('Overview for ${widget.profileName}'),
         const SizedBox(height: 16),
         _metric(
-          'Properties',
-          'properties',
-          widget.properties.length,
-          Icons.apartment_outlined,
-          widget.onProperties,
-        ),
-        _metric(
           'Rental units',
           'units',
           widget.units.length,
@@ -163,13 +156,6 @@ class _AgentOverviewPageState extends State<AgentOverviewPage> {
           widget.onUnits,
           detail:
               '${widget.units.where((unit) => unit['status'] == 'AVAILABLE').length} available',
-        ),
-        _metric(
-          'Active leases',
-          'leases',
-          widget.leases.where((lease) => lease['status'] == 'ACTIVE').length,
-          Icons.description_outlined,
-          widget.onLeases,
         ),
         _metric(
           'Viewing requests',

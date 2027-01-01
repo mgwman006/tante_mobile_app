@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tante/features/landlord/dialogs/create_building_dialog.dart';
+import 'package:tante/features/owner/dialogs/create_building_dialog.dart';
 
 void main() {
   testWidgets('building form is wide, scrollable and validates its fields', (

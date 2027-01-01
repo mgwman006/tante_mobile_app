@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/tante_api.dart';
-import '../landlord/widgets/lease_terms_editor.dart';
+import '../owner/widgets/lease_terms_editor.dart';
 
 class TenantLeaseDetailsPage extends StatefulWidget {
   const TenantLeaseDetailsPage({

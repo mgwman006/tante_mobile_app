@@ -3,6 +3,11 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
+part 'agent/agent_api.dart';
+part 'listing/listing_api.dart';
+part 'owner/owner_api.dart';
+part 'tenant/tenant_api.dart';
+
 const authApiBaseUrl = String.fromEnvironment(
   'AUTH_API_BASE_URL',
   defaultValue: 'http://localhost:8081/auth-manager',
@@ -332,111 +337,12 @@ class LeaseUnitOption {
   final double rentAmount;
 }
 
-class TanteApi {
-  TanteApi({http.Client? client, String? payApiBaseUrl})
+abstract class TanteApiBase {
+  TanteApiBase({http.Client? client, String? payApiBaseUrl})
     : _client = client ?? http.Client(),
       _payApiBaseUrl = payApiBaseUrl ?? tantePayApiBaseUrl;
   final http.Client _client;
   final String _payApiBaseUrl;
-
-  Future<RentalListingsPage> getListedUnits({
-    required int page,
-    required String location,
-    required String type,
-    required int minBedrooms,
-    required String minRent,
-    required String maxRent,
-    String direction = 'asc',
-  }) async {
-    final queryParameters = <String, String>{
-      'page': '$page',
-      'size': '12',
-      'sortBy': 'rentAmount',
-      'direction': direction,
-      'isListed': 'true',
-      'status': 'AVAILABLE',
-      if (location.trim().isNotEmpty) 'location': location.trim(),
-      if (type.isNotEmpty) 'type': type,
-      if (minBedrooms > 0) 'minBedrooms': '$minBedrooms',
-      if (minRent.isNotEmpty) 'minRent': minRent,
-      if (maxRent.isNotEmpty) 'maxRent': maxRent,
-    };
-    final uri = Uri.parse(
-      '$propertyApiBaseUrl/v1/units',
-    ).replace(queryParameters: queryParameters);
-    final result = await _request('GET', uri.toString());
-    if (result is! Map || result['items'] is! List) {
-      throw const TanteApiException(
-        'The property service returned an invalid listings response.',
-      );
-    }
-
-    final rawItems = result['items'] as List;
-    final items = rawItems.map((item) {
-      if (item is! Map) {
-        throw const TanteApiException(
-          'The property service returned an invalid listing.',
-        );
-      }
-      return RentalListing.fromJson(Map<String, dynamic>.from(item));
-    }).toList();
-    return RentalListingsPage(
-      items: items,
-      totalElements: _requiredInt(
-        Map<String, dynamic>.from(result),
-        'totalElements',
-      ),
-    );
-  }
-
-  Future<RentalUnitDetails> getUnitDetails(int unitId, {String? token}) async {
-    final result = await _request(
-      'GET',
-      '$propertyApiBaseUrl/v1/units/$unitId',
-      token: token,
-    );
-    if (result is! Map) {
-      throw const TanteApiException(
-        'The property service returned an invalid unit response.',
-      );
-    }
-    return RentalUnitDetails.fromJson(Map<String, dynamic>.from(result));
-  }
-
-  Future<Map<String, dynamic>> getPropertyDetails(
-    int propertyId,
-    String token,
-  ) async {
-    final result = await _request(
-      'GET',
-      '$propertyApiBaseUrl/v1/properties/$propertyId',
-      token: token,
-    );
-    if (result is! Map) {
-      throw const TanteApiException(
-        'The property service returned an invalid property response.',
-      );
-    }
-    final property = Map<String, dynamic>.from(result);
-    final buildings = property['buildings'];
-    if (buildings != null) {
-      if (buildings is! List || buildings.any((building) => building is! Map)) {
-        throw const TanteApiException(
-          'The property service returned invalid building details.',
-        );
-      }
-      for (final building in buildings) {
-        final units = (building as Map)['units'];
-        if (units != null &&
-            (units is! List || units.any((unit) => unit is! Map))) {
-          throw const TanteApiException(
-            'The property service returned invalid unit details.',
-          );
-        }
-      }
-    }
-    return property;
-  }
 
   Future<bool> advertiseUnit({
     required int unitId,
@@ -456,116 +362,6 @@ class TanteApi {
     return result;
   }
 
-  Future<List<Map<String, dynamic>>> getPropertyImages(
-    int propertyId,
-    String token,
-  ) async {
-    final result = await _request(
-      'GET',
-      '$propertyApiBaseUrl/v1/properties/$propertyId/images',
-      token: token,
-    );
-    if (result is! List || result.any((image) => image is! Map)) {
-      throw const TanteApiException(
-        'The property service returned invalid property images.',
-      );
-    }
-    return result
-        .map((image) => Map<String, dynamic>.from(image as Map))
-        .toList();
-  }
-
-  Future<Map<String, dynamic>> uploadPropertyImage({
-    required int propertyId,
-    required List<int> bytes,
-    required String fileName,
-    String? contentType,
-    required int createdByUserId,
-    required String token,
-  }) async {
-    final result = await _multipartPost(
-      '$propertyApiBaseUrl/v1/properties/$propertyId/images',
-      bytes: bytes,
-      fileName: fileName,
-      contentType: contentType,
-      fields: {if (createdByUserId > 0) 'createdByUserId': '$createdByUserId'},
-      token: token,
-    );
-    if (result is! Map) {
-      throw const TanteApiException(
-        'The property service returned an invalid uploaded property image.',
-      );
-    }
-    return Map<String, dynamic>.from(result);
-  }
-
-  Future<void> deletePropertyImage({
-    required int propertyId,
-    required int imageId,
-    required String token,
-  }) async {
-    await _request(
-      'DELETE',
-      '$propertyApiBaseUrl/v1/properties/$propertyId/images/$imageId',
-      token: token,
-    );
-  }
-
-  Future<List<Map<String, dynamic>>> getUnitImages(
-    int unitId,
-    String token,
-  ) async {
-    final result = await _request(
-      'GET',
-      '$propertyApiBaseUrl/v1/units/$unitId/images',
-      token: token,
-    );
-    if (result is! List || result.any((image) => image is! Map)) {
-      throw const TanteApiException(
-        'The property service returned invalid unit images.',
-      );
-    }
-    return result
-        .map((image) => Map<String, dynamic>.from(image as Map))
-        .toList();
-  }
-
-  Future<Map<String, dynamic>> uploadUnitImage({
-    required int unitId,
-    required List<int> bytes,
-    required String fileName,
-    String? contentType,
-    required int createdByUserId,
-    required String token,
-  }) async {
-    final result = await _multipartPost(
-      '$propertyApiBaseUrl/v1/units/$unitId/images',
-      bytes: bytes,
-      fileName: fileName,
-      contentType: contentType,
-      fields: {if (createdByUserId > 0) 'createdByUserId': '$createdByUserId'},
-      token: token,
-    );
-    if (result is! Map) {
-      throw const TanteApiException(
-        'The property service returned an invalid uploaded unit image.',
-      );
-    }
-    return Map<String, dynamic>.from(result);
-  }
-
-  Future<void> deleteUnitImage({
-    required int unitId,
-    required int imageId,
-    required String token,
-  }) async {
-    await _request(
-      'DELETE',
-      '$propertyApiBaseUrl/v1/units/$unitId/images/$imageId',
-      token: token,
-    );
-  }
-
   Future<Map<String, dynamic>> createUnit({
     required int buildingId,
     required int rentalProfileId,
@@ -583,35 +379,6 @@ class TanteApi {
     buildingId: buildingId,
     profileId: rentalProfileId,
     isAgent: false,
-    token: token,
-    unitNumber: unitNumber,
-    numberOfBedrooms: numberOfBedrooms,
-    numberOfBathrooms: numberOfBathrooms,
-    numberParkingSpots: numberParkingSpots,
-    rentAmount: rentAmount,
-    type: type,
-    roomSize: roomSize,
-    sizeUnit: sizeUnit,
-    floorNumber: floorNumber,
-  );
-
-  Future<Map<String, dynamic>> createAgentUnit({
-    required int buildingId,
-    required int agentId,
-    required String token,
-    required String unitNumber,
-    required int numberOfBedrooms,
-    required int numberOfBathrooms,
-    required int numberParkingSpots,
-    required double rentAmount,
-    required String type,
-    int? roomSize,
-    String? sizeUnit,
-    int? floorNumber,
-  }) => _createUnit(
-    buildingId: buildingId,
-    profileId: agentId,
-    isAgent: true,
     token: token,
     unitNumber: unitNumber,
     numberOfBedrooms: numberOfBedrooms,
@@ -734,6 +501,20 @@ class TanteApi {
     return Map<String, dynamic>.from(result);
   }
 
+  Future<List<Map<String, dynamic>>> getRentalProfiles(
+    AuthSession session,
+  ) async {
+    final result = await _request(
+      'GET',
+      '$propertyApiBaseUrl/v1/rental-profiles/user/${session.userId}',
+      token: session.token,
+    );
+    return _requiredMaps(
+      result,
+      'The property service returned an invalid rental profile list.',
+    );
+  }
+
   Future<AuthSession> createUserProfile({
     required String phoneNumber,
     required String firstName,
@@ -774,173 +555,6 @@ class TanteApi {
   }
 
   /// Agent profiles use the dedicated `/agents` API, not `/rentalprofiles`.
-  Future<List<Map<String, dynamic>>> getAgentProfiles(
-    AuthSession session,
-  ) async {
-    final organizationIds = <int>{0};
-    for (final membership in session.memberships) {
-      final id = _int(membership['organizationId']);
-      if (id != null && id > 0) organizationIds.add(id);
-    }
-    final profiles = <String, Map<String, dynamic>>{};
-    for (final organizationId in organizationIds) {
-      final result = await _request(
-        'GET',
-        '$rentApiBaseUrl/v1/agents/${session.userId}/$organizationId',
-        token: session.token,
-      );
-      if (result is! List || result.any((profile) => profile is! Map)) {
-        throw const TanteApiException(
-          'The rent service returned an invalid agent profile list.',
-        );
-      }
-      for (final rawProfile in result) {
-        final profile = Map<String, dynamic>.from(rawProfile as Map);
-        final id = _int(profile['id']);
-        final type = profile['type']?.toString().toUpperCase();
-        final userId = _int(profile['userAccountId']);
-        final profileOrganizationId = _int(profile['organizationId']);
-        if (id == null ||
-            id <= 0 ||
-            type == null ||
-            type.isEmpty ||
-            (userId == null && profileOrganizationId == null)) {
-          throw const TanteApiException(
-            'The rent service returned an invalid agent profile.',
-          );
-        }
-        if (type != 'AGENT' ||
-            (userId != session.userId &&
-                (profileOrganizationId == null ||
-                    profileOrganizationId <= 0 ||
-                    !organizationIds.contains(profileOrganizationId)))) {
-          continue;
-        }
-        profiles['$id'] = profile;
-      }
-    }
-    return profiles.values.toList();
-  }
-
-  Future<List<Map<String, dynamic>>> getOwnerProfiles(
-    AuthSession session,
-  ) async {
-    final organizationIds = <int>{0};
-    for (final membership in session.memberships) {
-      final id = _int(membership['organizationId']);
-      if (id != null && id > 0) organizationIds.add(id);
-    }
-    final profiles = <int, Map<String, dynamic>>{};
-    for (final organizationId in organizationIds) {
-      final result = await _request(
-        'GET',
-        '$rentApiBaseUrl/v1/owners/${session.userId}/$organizationId',
-        token: session.token,
-      );
-      if (result is! List || result.any((profile) => profile is! Map)) {
-        throw const TanteApiException(
-          'The rent service returned an invalid owner profile list.',
-        );
-      }
-      for (final raw in result) {
-        final profile = Map<String, dynamic>.from(raw as Map);
-        final id = _int(profile['id']);
-        final userId = _int(profile['userAccountId']);
-        final orgId = _int(profile['organizationId']);
-        final type = profile['type']?.toString().toUpperCase();
-        if (id == null ||
-            id <= 0 ||
-            type == null ||
-            type.isEmpty ||
-            (userId == null && orgId == null)) {
-          throw const TanteApiException(
-            'The rent service returned an invalid owner profile.',
-          );
-        }
-        if (type != 'OWNER' ||
-            (userId != session.userId &&
-                (orgId == null ||
-                    orgId <= 0 ||
-                    !organizationIds.contains(orgId)))) {
-          continue;
-        }
-        profiles[id] = profile;
-      }
-    }
-    return profiles.values.toList();
-  }
-
-  Future<Map<String, dynamic>> createOwnerProfile({
-    required AuthSession session,
-    required String name,
-    required String phoneNumber,
-    required String subscriptionPackage,
-    required double viewingServiceFee,
-    int? organizationId,
-    String? email,
-  }) async {
-    if (name.trim().isEmpty ||
-        phoneNumber.trim().isEmpty ||
-        !viewingServiceFee.isFinite ||
-        viewingServiceFee < 0) {
-      throw const TanteApiException('Enter a valid owner profile and fee.');
-    }
-    final result = await _request(
-      'POST',
-      '$rentApiBaseUrl/v1/owners',
-      token: session.token,
-      body: {
-        'phoneNumber': phoneNumber.trim(),
-        'email': ?_nonEmpty(email),
-        'userAccountId': session.userId,
-        'organizationId': ?organizationId,
-        'viewingServiceFee': viewingServiceFee,
-        'name': name.trim(),
-        'subscriptionPackage': subscriptionPackage,
-      },
-    );
-    if (result is! Map || _positiveResponseId(result['id']) == null) {
-      throw const TanteApiException(
-        'The rent service returned an invalid owner profile.',
-      );
-    }
-    return Map<String, dynamic>.from(result);
-  }
-
-  Future<Map<String, dynamic>> createAgentProfile({
-    required AuthSession session,
-    required String name,
-    required String subscriptionPackage,
-    required double viewingServiceFee,
-    int? organizationId,
-    String? email,
-  }) async {
-    if (name.trim().isEmpty ||
-        !viewingServiceFee.isFinite ||
-        viewingServiceFee < 0) {
-      throw const TanteApiException('Enter a valid agent profile and fee.');
-    }
-    final result = await _request(
-      'POST',
-      '$rentApiBaseUrl/v1/agents',
-      token: session.token,
-      body: {
-        'phoneNumber': session.phoneNumber,
-        'email': ?_nonEmpty(email),
-        'userAccountId': session.userId,
-        'organizationId': ?organizationId,
-        'viewingServiceFee': viewingServiceFee,
-        'name': name.trim(),
-        'subscriptionPackage': subscriptionPackage,
-      },
-    );
-    if (result is! Map || _positiveResponseId(result['id']) == null) {
-      throw const TanteApiException(
-        'The rent service returned an invalid agent profile.',
-      );
-    }
-    return Map<String, dynamic>.from(result);
-  }
 
   Future<List<Map<String, dynamic>>> getLeaseApplicationsByRentalProfile(
     int rentalProfileId,
@@ -949,18 +563,6 @@ class TanteApi {
     final result = await _request(
       'GET',
       '$rentApiBaseUrl/v1/lease-applications/rental-profile/$rentalProfileId',
-      token: token,
-    );
-    return _validatedLeaseApplications(result);
-  }
-
-  Future<List<Map<String, dynamic>>> getLeaseApplicationsByRequester(
-    int requesterUserId,
-    String token,
-  ) async {
-    final result = await _request(
-      'GET',
-      '$rentApiBaseUrl/v1/lease-applications/requester/$requesterUserId',
       token: token,
     );
     return _validatedLeaseApplications(result);
@@ -983,125 +585,6 @@ class TanteApi {
       }
       return application;
     }).toList();
-  }
-
-  Future<Map<String, dynamic>> createLeaseApplication({
-    required int rentalProfileId,
-    required int unitId,
-    required int requesterUserAccountId,
-    required String requesterPhoneNumber,
-    required String firstName,
-    required String lastName,
-    required String token,
-    String? idNumber,
-    String? notes,
-  }) async {
-    final result = await _request(
-      'POST',
-      '$rentApiBaseUrl/v1/lease-applications',
-      token: token,
-      body: {
-        'rentalProfileId': rentalProfileId,
-        'unitId': unitId,
-        'requesterUserAccountId': requesterUserAccountId,
-        'requesterPhoneNumber': requesterPhoneNumber,
-        'firstName': firstName.trim(),
-        'lastName': lastName.trim(),
-        'idNumber': ?_nonEmpty(idNumber),
-        'notes': ?_nonEmpty(notes),
-      },
-    );
-    if (result is! Map ||
-        _int(result['id']) == null ||
-        result['status'] is! String) {
-      throw const TanteApiException(
-        'The rent service returned an invalid lease application.',
-      );
-    }
-    return Map<String, dynamic>.from(result);
-  }
-
-  Future<Map<String, dynamic>> updateLeaseApplication({
-    required int applicationId,
-    required String action,
-    required String token,
-  }) async {
-    if (!const {'approve', 'reject', 'complete'}.contains(action)) {
-      throw const TanteApiException('Invalid lease application action.');
-    }
-    final result = await _request(
-      'PATCH',
-      '$rentApiBaseUrl/v1/lease-applications/$applicationId/$action',
-      token: token,
-      body: const {},
-    );
-    if (result is! Map ||
-        _int(result['id']) == null ||
-        result['status'] is! String) {
-      throw const TanteApiException(
-        'The rent service returned an invalid updated lease application.',
-      );
-    }
-    return Map<String, dynamic>.from(result);
-  }
-
-  Future<Map<String, dynamic>> getOwnerProfileDetails(
-    int ownerId,
-    String token,
-  ) async {
-    final result = await _request(
-      'GET',
-      '$rentApiBaseUrl/v1/owners/$ownerId',
-      token: token,
-    );
-    if (!_isRentalProfile(result, ownerId) ||
-        result['type']?.toString().toUpperCase() != 'OWNER' ||
-        result['subscriptionPackage'] is! String) {
-      throw const TanteApiException(
-        'The rent service returned invalid owner details.',
-      );
-    }
-    return Map<String, dynamic>.from(result as Map);
-  }
-
-  Future<Map<String, dynamic>> updateViewingServiceFee({
-    required int rentalProfileId,
-    required double viewingServiceFee,
-    required String token,
-  }) async {
-    if (!viewingServiceFee.isFinite ||
-        viewingServiceFee < 0 ||
-        viewingServiceFee >= 10000000000 ||
-        (viewingServiceFee * 100 - (viewingServiceFee * 100).round()).abs() >
-            0.0001) {
-      throw const TanteApiException('Enter a valid viewing service fee.');
-    }
-    final result = await _request(
-      'PATCH',
-      '$rentApiBaseUrl/v1/rentalprofiles/$rentalProfileId/viewing-service-fee',
-      token: token,
-      body: {'viewingServiceFee': viewingServiceFee},
-    );
-    return _updatedRentalProfile(result, rentalProfileId);
-  }
-
-  Future<Map<String, dynamic>> getAgentProfileDetails(
-    int agentId, [
-    String? token,
-  ]) async {
-    final result = await _request(
-      'GET',
-      '$rentApiBaseUrl/v1/agents/$agentId',
-      token: token,
-    );
-    if (result is! Map ||
-        _int(result['id']) != agentId ||
-        result['type']?.toString().toUpperCase() != 'AGENT') {
-      throw const TanteApiException(
-        'The rent service returned invalid agent details.',
-      );
-    }
-    return Map<String, dynamic>.from(result);
   }
 
   Future<List<Map<String, dynamic>>> getUnitsByAgentId(int agentId) async {
@@ -1133,96 +616,6 @@ class TanteApi {
   }
 
   /// Agent workspace variant; public listing requests remain anonymous.
-  Future<List<Map<String, dynamic>>> getAgentWorkspaceUnits(
-    int agentId,
-    String token,
-  ) async {
-    final result = await _request(
-      'GET',
-      '$propertyApiBaseUrl/v1/units/agent/$agentId',
-      token: token,
-    );
-    final units = _requiredMaps(
-      result,
-      'The property service returned invalid agent units.',
-    );
-    if (units.any(
-      (unit) =>
-          _positiveResponseId(unit['id']) == null || unit['status'] is! String,
-    )) {
-      throw const TanteApiException(
-        'The property service returned invalid agent units.',
-      );
-    }
-    return units;
-  }
-
-  Future<Map<String, dynamic>> updateAgentProfilePackage({
-    required int agentId,
-    required String subscriptionPackage,
-    int? organizationId,
-    required String token,
-  }) async {
-    if (!const [
-          'INDIVIDUAL',
-          'BASIC',
-          'BUSINESS',
-          'ENTERPRISE',
-        ].contains(subscriptionPackage) ||
-        (subscriptionPackage == 'INDIVIDUAL'
-            ? organizationId != null
-            : organizationId == null || organizationId <= 0)) {
-      throw const TanteApiException('Select a valid package and organization.');
-    }
-    final result = await _request(
-      'PATCH',
-      '$rentApiBaseUrl/v1/rentalprofiles/$agentId/type',
-      token: token,
-      body: {
-        'subscriptionPackage': subscriptionPackage,
-        'organizationId': ?organizationId,
-      },
-    );
-    if (!_isRentalProfile(result, agentId) ||
-        (result['profileSubtype'] ?? result['type'])
-                ?.toString()
-                .toUpperCase() !=
-            'AGENT') {
-      throw const TanteApiException(
-        'The rent service returned invalid updated agent details.',
-      );
-    }
-    return Map<String, dynamic>.from(result as Map);
-  }
-
-  Future<Map<String, dynamic>> updateRentalProfileType({
-    required int rentalProfileId,
-    required String rentalProfileType,
-    int? organizationId,
-    required String token,
-  }) async {
-    if (!const [
-          'INDIVIDUAL',
-          'BASIC',
-          'BUSINESS',
-          'ENTERPRISE',
-        ].contains(rentalProfileType) ||
-        (rentalProfileType == 'INDIVIDUAL'
-            ? organizationId != null
-            : organizationId == null || organizationId <= 0)) {
-      throw const TanteApiException('Select a valid package and organization.');
-    }
-    final result = await _request(
-      'PATCH',
-      '$rentApiBaseUrl/v1/rentalprofiles/$rentalProfileId/type',
-      token: token,
-      body: {
-        'subscriptionPackage': rentalProfileType,
-        'organizationId': ?organizationId,
-      },
-    );
-    return _updatedRentalProfile(result, rentalProfileId);
-  }
 
   Map<String, dynamic> _updatedRentalProfile(dynamic result, int profileId) {
     if (!_isRentalProfile(result, profileId)) {
@@ -1251,60 +644,6 @@ class TanteApi {
     return id != null && id > 0 ? id : null;
   }
 
-  Future<Map<String, dynamic>> createRentalProfileVirtualAccount(
-    int rentalProfileId,
-    String token,
-  ) async {
-    final result = await _request(
-      'POST',
-      '$rentApiBaseUrl/v1/rentalprofiles/$rentalProfileId/virtual-account',
-      token: token,
-    );
-    return _rentalVirtualAccount(result, rentalProfileId);
-  }
-
-  Future<Map<String, dynamic>> getTenantVirtualAccount(
-    int tenantId,
-    String token,
-  ) async {
-    final base = _payApiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
-    final uri = Uri.tryParse(base);
-    if (uri == null ||
-        !['http', 'https'].contains(uri.scheme) ||
-        uri.host.isEmpty) {
-      throw const TanteApiException(
-        'Tante Pay is not configured. Set TANTE_PAY_API_BASE_URL.',
-      );
-    }
-    final result = await _request(
-      'GET',
-      '$base/v1/virtual-accounts/tenant/$tenantId',
-      token: token,
-    );
-    return _tenantVirtualAccount(result, tenantId);
-  }
-
-  Future<Map<String, dynamic>> createTenantVirtualAccount(
-    int tenantId,
-    String token,
-  ) async {
-    final base = _payApiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
-    final uri = Uri.tryParse(base);
-    if (uri == null ||
-        !['http', 'https'].contains(uri.scheme) ||
-        uri.host.isEmpty) {
-      throw const TanteApiException(
-        'Tante Pay is not configured. Set TANTE_PAY_API_BASE_URL.',
-      );
-    }
-    final result = await _request(
-      'POST',
-      '$base/v1/virtual-accounts/tenant/$tenantId',
-      token: token,
-    );
-    return _tenantVirtualAccount(result, tenantId);
-  }
-
   Map<String, dynamic> _tenantVirtualAccount(dynamic result, int tenantId) {
     if (result is! Map ||
         _positiveResponseId(result['id']) == null ||
@@ -1321,27 +660,6 @@ class TanteApi {
       );
     }
     return Map<String, dynamic>.from(result);
-  }
-
-  Future<Map<String, dynamic>> getRentalProfileVirtualAccount(
-    int rentalProfileId,
-    String token,
-  ) async {
-    final base = _payApiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
-    final uri = Uri.tryParse(base);
-    if (uri == null ||
-        !['http', 'https'].contains(uri.scheme) ||
-        uri.host.isEmpty) {
-      throw const TanteApiException(
-        'Tante Pay is not configured. Set TANTE_PAY_API_BASE_URL.',
-      );
-    }
-    final result = await _request(
-      'GET',
-      '$base/v1/virtual-accounts/rental-profile/$rentalProfileId',
-      token: token,
-    );
-    return _rentalVirtualAccount(result, rentalProfileId);
   }
 
   Map<String, dynamic> _rentalVirtualAccount(dynamic result, int profileId) {
@@ -1491,40 +809,6 @@ class TanteApi {
     return booking;
   }
 
-  Future<Map<String, dynamic>> createRentalProfile({
-    required AuthSession session,
-    required String name,
-    required String phoneNumber,
-    required String type,
-    required double viewingServiceFee,
-    String? email,
-    int? organizationId,
-  }) async {
-    if (!viewingServiceFee.isFinite || viewingServiceFee < 0) {
-      throw const TanteApiException(
-        'Enter a valid non-negative viewing service fee.',
-      );
-    }
-    final result = await _request(
-      'POST',
-      '$rentApiBaseUrl/v1/rentalprofiles',
-      token: session.token,
-      body: {
-        'name': name.trim(),
-        'phoneNumber': phoneNumber.trim(),
-        'email': email?.trim().isEmpty ?? true ? null : email!.trim(),
-        'type': type,
-        'viewingServiceFee': viewingServiceFee,
-        'userId': session.userId,
-        'organizationId': ?organizationId,
-      },
-    );
-    if (result is Map) return Map<String, dynamic>.from(result);
-    throw const TanteApiException(
-      'The server did not return the new rental profile.',
-    );
-  }
-
   Future<Map<String, dynamic>> createProperty({
     required int rentalProfileId,
     required int createdByUserId,
@@ -1556,39 +840,6 @@ class TanteApi {
     latitude: latitude,
     longitude: longitude,
     registeredBy: 'OWNER',
-  );
-
-  Future<Map<String, dynamic>> createAgentProperty({
-    required int rentalProfileId,
-    required int createdByUserId,
-    required String token,
-    required String name,
-    required String type,
-    required int numberOfBuildings,
-    required Map<String, dynamic> address,
-    String? description,
-    String? developmentStatus,
-    double? landSize,
-    String? landSizeUnit,
-    String? locationName,
-    double latitude = 0,
-    double longitude = 0,
-  }) => _createProperty(
-    rentalProfileId: rentalProfileId,
-    createdByUserId: createdByUserId,
-    token: token,
-    name: name,
-    type: type,
-    numberOfBuildings: numberOfBuildings,
-    address: address,
-    description: description,
-    developmentStatus: developmentStatus,
-    landSize: landSize,
-    landSizeUnit: landSizeUnit,
-    locationName: locationName,
-    latitude: latitude,
-    longitude: longitude,
-    registeredBy: 'AGENT',
   );
 
   Future<Map<String, dynamic>> _createProperty({
@@ -1687,82 +938,15 @@ class TanteApi {
         .toList();
   }
 
-  Future<List<Map<String, dynamic>>> getAgentWorkspaceProperties(
-    int agentId,
-    String token,
-  ) async {
-    final result = await _request(
-      'GET',
-      '$propertyApiBaseUrl/v1/properties/agents/$agentId',
-      token: token,
-    );
-    final properties = _requiredMaps(
-      result,
-      'The property service returned an invalid property list.',
-    );
-    if (properties.any(
-      (property) => _positiveResponseId(property['id']) == null,
-    )) {
-      throw const TanteApiException(
-        'The property service returned an invalid property list.',
-      );
-    }
-    return properties;
-  }
-
   /// Gets properties for a specific owner.
   /// Uses the owner-specific endpoint: GET /v1/properties/owners/{ownerId}
-  Future<List<Map<String, dynamic>>> getPropertiesByOwnerId(
-    int ownerId,
-    String token,
-  ) async {
-    final result = await _request(
-      'GET',
-      '$propertyApiBaseUrl/v1/properties/owners/$ownerId',
-      token: token,
-    );
-    if (result is! List || result.any((property) => property is! Map)) {
-      throw const TanteApiException(
-        'The property service returned an invalid property list.',
-      );
-    }
-    return result
-        .cast<Map>()
-        .map((property) => Map<String, dynamic>.from(property))
-        .toList();
-  }
 
   @Deprecated('Use getPropertiesByAgentId or getPropertiesByOwnerId instead')
-  Future<List<Map<String, dynamic>>> getProperties(
-    int rentalProfileId,
-    String token,
-  ) async {
-    final result = await _request(
-      'GET',
-      '$propertyApiBaseUrl/v1/properties/rental-profile/$rentalProfileId',
-      token: token,
-    );
-    if (result is! List || result.any((property) => property is! Map)) {
-      throw const TanteApiException(
-        'The property service returned an invalid property list.',
-      );
-    }
-    return result
-        .cast<Map>()
-        .map((property) => Map<String, dynamic>.from(property))
-        .toList();
-  }
-
   @Deprecated('Use getUnitsByAgentId instead')
   Future<List<Map<String, dynamic>>> getRentalProfileUnits(
     int rentalProfileId,
     String token,
   ) => _getOwnerUnits(rentalProfileId, token, legacy: true);
-
-  Future<List<Map<String, dynamic>>> getUnitsByOwnerId(
-    int ownerId,
-    String token,
-  ) => _getOwnerUnits(ownerId, token, legacy: false);
 
   Future<List<Map<String, dynamic>>> _getOwnerUnits(
     int rentalProfileId,
@@ -1793,100 +977,6 @@ class TanteApi {
       }
       return parsed;
     }).toList();
-  }
-
-  Future<PropertySearchPage> searchProperties({
-    required String query,
-    required int page,
-    required String token,
-  }) async {
-    final keyword = query.trim();
-    if (keyword.isEmpty || page < 0) {
-      throw const TanteApiException('Enter a search term and a valid page.');
-    }
-    final uri = Uri.parse('$propertyApiBaseUrl/v1/properties/search').replace(
-      queryParameters: {'query': keyword, 'page': '$page', 'size': '20'},
-    );
-    final result = await _request('GET', uri.toString(), token: token);
-    if (result is! Map ||
-        result['items'] is! List ||
-        (result['items'] as List).any((item) => item is! Map) ||
-        result['hasNext'] is! bool ||
-        result['hasPrevious'] is! bool) {
-      throw const TanteApiException(
-        'The property service returned an invalid search response.',
-      );
-    }
-    final data = Map<String, dynamic>.from(result);
-    return PropertySearchPage(
-      items: (data['items'] as List)
-          .map((item) => Map<String, dynamic>.from(item as Map))
-          .toList(),
-      page: _requiredInt(data, 'page'),
-      totalPages: _requiredInt(data, 'totalPages'),
-      totalElements: _requiredInt(data, 'totalElements'),
-      hasNext: data['hasNext'] as bool,
-      hasPrevious: data['hasPrevious'] as bool,
-    );
-  }
-
-  Future<List<LeaseUnitOption>> getAvailableLeaseUnits(
-    int rentalProfileId,
-    String token,
-  ) async {
-    final result = await _request(
-      'GET',
-      '$propertyApiBaseUrl/v1/properties/rental-profile/$rentalProfileId',
-      token: token,
-    );
-    if (result is! List || result.any((property) => property is! Map)) {
-      throw const TanteApiException(
-        'The property service returned an invalid property list.',
-      );
-    }
-
-    final availableUnits = <LeaseUnitOption>[];
-    for (final propertyValue in result) {
-      final property = Map<String, dynamic>.from(propertyValue as Map);
-      final buildings = property['buildings'];
-      if (buildings != null &&
-          (buildings is! List ||
-              buildings.any((building) => building is! Map))) {
-        throw const TanteApiException(
-          'The property service returned invalid building details.',
-        );
-      }
-      for (final buildingValue in buildings as List? ?? const []) {
-        final building = Map<String, dynamic>.from(buildingValue as Map);
-        final units = building['units'];
-        if (units != null &&
-            (units is! List || units.any((unit) => unit is! Map))) {
-          throw const TanteApiException(
-            'The property service returned invalid unit details.',
-          );
-        }
-        for (final unitValue in units as List? ?? const []) {
-          final unit = Map<String, dynamic>.from(unitValue as Map);
-          final status = unit['status']?.toString();
-          if (status != null && status.toUpperCase() != 'AVAILABLE') continue;
-          availableUnits.add(
-            LeaseUnitOption(
-              id: _requiredInt(unit, 'id'),
-              unitNumber: _requiredString(unit, 'unitNumber'),
-              propertyName: _requiredString(property, 'name'),
-              buildingName:
-                  building['name']?.toString() ??
-                  building['code']?.toString() ??
-                  'Building',
-              type: unit['type']?.toString() ?? 'Unit',
-              status: status,
-              rentAmount: _requiredDouble(unit, 'rentAmount'),
-            ),
-          );
-        }
-      }
-    }
-    return availableUnits;
   }
 
   Future<Map<String, dynamic>> assignLeaseUnit({
@@ -1991,7 +1081,7 @@ class TanteApi {
 
     final result = await _request(
       'POST',
-      '$rentApiBaseUrl/v1/leases/landlord',
+      '$rentApiBaseUrl/v1/leases/owner',
       token: token,
       body: {
         'rentalProfileId': rentalProfileId,
@@ -2200,121 +1290,6 @@ class TanteApi {
     return result;
   }
 
-  Future<Map<String, dynamic>?> getTenantDetails(
-    int userId,
-    String token,
-  ) async {
-    try {
-      final result = await _request(
-        'GET',
-        Uri.parse(
-          '$rentApiBaseUrl/v1/tenants',
-        ).replace(queryParameters: {'userAccountId': '$userId'}).toString(),
-        token: token,
-      );
-      if (result is! Map ||
-          _positiveResponseId(result['id']) == null ||
-          _positiveResponseId(result['userId']) != userId ||
-          result['firstName'] is! String ||
-          result['lastName'] is! String ||
-          result['phoneNumber'] is! String ||
-          (result['email'] != null && result['email'] is! String)) {
-        throw const TanteApiException(
-          'The rent service returned an invalid tenant profile.',
-        );
-      }
-      return Map<String, dynamic>.from(result);
-    } on TanteApiException catch (error) {
-      if (error.statusCode == 404) return null;
-      rethrow;
-    }
-  }
-
-  Future<Map<String, dynamic>> createTenantProfile({
-    required int userId,
-    required String firstName,
-    required String lastName,
-    required String phoneNumber,
-    String? email,
-    required String token,
-  }) async {
-    final first = firstName.trim();
-    final last = lastName.trim();
-    final phone = phoneNumber.trim();
-    final normalizedEmail = email?.trim();
-    if (userId <= 0 || first.isEmpty || last.isEmpty || phone.isEmpty) {
-      throw const TanteApiException(
-        'Enter your first name, last name, and phone number.',
-      );
-    }
-    if (first.length > 255 ||
-        last.length > 255 ||
-        phone.length > 255 ||
-        (normalizedEmail?.length ?? 0) > 255 ||
-        (normalizedEmail != null &&
-            normalizedEmail.isNotEmpty &&
-            !_validEmail(normalizedEmail))) {
-      throw const TanteApiException('Enter valid tenant profile details.');
-    }
-    final result = await _request(
-      'POST',
-      '$rentApiBaseUrl/v1/tenants',
-      token: token,
-      body: {
-        'userAccountId': userId,
-        'firstName': first,
-        'lastName': last,
-        'phoneNumber': phone,
-        'email': normalizedEmail == null || normalizedEmail.isEmpty
-            ? null
-            : normalizedEmail,
-      },
-    );
-    return _validateTenantProfile(result, userId);
-  }
-
-  Future<Map<String, dynamic>> updateTenantProfile({
-    required int tenantId,
-    required int userId,
-    String? firstName,
-    String? lastName,
-    String? email,
-    required String token,
-  }) async {
-    final body = <String, dynamic>{};
-    if (firstName != null) {
-      final value = firstName.trim();
-      if (value.isEmpty || value.length > 255) {
-        throw const TanteApiException('Enter a valid first name.');
-      }
-      body['firstName'] = value;
-    }
-    if (lastName != null) {
-      final value = lastName.trim();
-      if (value.isEmpty || value.length > 255) {
-        throw const TanteApiException('Enter a valid last name.');
-      }
-      body['lastName'] = value;
-    }
-    if (email != null) {
-      final value = email.trim();
-      if (value.length > 255 || (value.isNotEmpty && !_validEmail(value))) {
-        throw const TanteApiException('Enter a valid email address.');
-      }
-      body['email'] = value.isEmpty ? null : value;
-    }
-    if (tenantId <= 0 || body.isEmpty) {
-      throw const TanteApiException('Select a profile field to update.');
-    }
-    final result = await _request(
-      'PATCH',
-      '$rentApiBaseUrl/v1/tenants/$tenantId',
-      token: token,
-      body: body,
-    );
-    return _validateTenantProfile(result, userId, tenantId: tenantId);
-  }
-
   Map<String, dynamic> _validateTenantProfile(
     dynamic result,
     int userId, {
@@ -2338,115 +1313,6 @@ class TanteApi {
   bool _validEmail(String value) =>
       RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value);
 
-  Future<List<Map<String, dynamic>>> getTenantLeases(
-    int tenantId,
-    String token,
-  ) async {
-    final result = await _request(
-      'GET',
-      '$rentApiBaseUrl/v1/leases/tenant/$tenantId',
-      token: token,
-    );
-    if (result is! List || result.any((lease) => lease is! Map)) {
-      throw const TanteApiException(
-        'The rent service returned invalid tenant leases.',
-      );
-    }
-    return result
-        .map((lease) => Map<String, dynamic>.from(lease as Map))
-        .toList();
-  }
-
-  Future<List<Map<String, dynamic>>> getTenantInvitations(
-    String phoneNumber,
-    String token,
-  ) async {
-    final result = await _request(
-      'GET',
-      '$rentApiBaseUrl/v1/lease-invitations/phone/${Uri.encodeComponent(phoneNumber)}',
-      token: token,
-    );
-    if (result is! List || result.any((invitation) => invitation is! Map)) {
-      throw const TanteApiException(
-        'The rent service returned invalid lease invitations.',
-      );
-    }
-    return result.map((invitation) {
-      final parsed = Map<String, dynamic>.from(invitation as Map);
-      if (!_isNumber(parsed['id']) ||
-          !_isNumber(parsed['leaseId']) ||
-          parsed['invitationToken'] is! String ||
-          (parsed['invitationToken'] as String).trim().isEmpty ||
-          parsed['status'] is! String ||
-          (parsed['status'] as String).trim().isEmpty) {
-        throw const TanteApiException(
-          'The rent service returned an invalid lease invitation.',
-        );
-      }
-      return parsed;
-    }).toList();
-  }
-
-  Future<Map<String, dynamic>> getTenantInvitation(
-    String invitationToken,
-    String token,
-  ) async {
-    final result = await _request(
-      'GET',
-      '$rentApiBaseUrl/v1/lease-invitations/${Uri.encodeComponent(invitationToken)}',
-      token: token,
-    );
-    if (result is! Map) {
-      throw const TanteApiException(
-        'The rent service returned invalid invitation details.',
-      );
-    }
-    final invitation = Map<String, dynamic>.from(result);
-    if (!_isNumber(invitation['id']) ||
-        !_isNumber(invitation['leaseId']) ||
-        invitation['invitationToken'] is! String ||
-        invitation['status'] is! String) {
-      throw const TanteApiException(
-        'The rent service returned an invalid lease invitation.',
-      );
-    }
-    return invitation;
-  }
-
-  Future<void> acceptTenantLeaseInvitation({
-    required String invitationToken,
-    required int userId,
-    required String token,
-  }) async {
-    await _request(
-      'POST',
-      '$rentApiBaseUrl/v1/lease-invitations/${Uri.encodeComponent(invitationToken)}/tenant/accept?userId=$userId',
-      token: token,
-    );
-  }
-
-  Future<List<Map<String, dynamic>>> getTenantViewingBookings(
-    int requesterUserId,
-    String token,
-  ) async {
-    final result = await _request(
-      'GET',
-      '$rentApiBaseUrl/v1/viewings/bookings/by-requester/$requesterUserId',
-      token: token,
-    );
-    if (result is! List || result.any((booking) => booking is! Map)) {
-      throw const TanteApiException(
-        'The rent service returned invalid viewing bookings.',
-      );
-    }
-
-    return result.map((booking) {
-      final parsed = Map<String, dynamic>.from(booking as Map);
-      _validateViewingBooking(parsed);
-      return parsed;
-    }).toList();
-  }
-
   Future<Map<String, dynamic>> getViewingBookingByReference(
     String reference,
     String token,
@@ -2468,23 +1334,6 @@ class TanteApi {
     final booking = Map<String, dynamic>.from(result);
     _validateViewingBooking(booking);
     return booking;
-  }
-
-  Future<void> acceptAgentLeaseInvitation({
-    required String invitationToken,
-    required int agentProfileId,
-    required String token,
-  }) async {
-    if (invitationToken.trim().isEmpty || agentProfileId <= 0) {
-      throw const TanteApiException(
-        'The invitation or agent profile is invalid.',
-      );
-    }
-    await _request(
-      'POST',
-      '$rentApiBaseUrl/v1/lease-invitations/${Uri.encodeComponent(invitationToken)}/landlord/accept?landlordId=$agentProfileId',
-      token: token,
-    );
   }
 
   Future<dynamic> _request(
@@ -2624,7 +1473,7 @@ class TanteApi {
     return decoded;
   }
 
-  static List<Map<String, dynamic>> _maps(dynamic value) {
+  List<Map<String, dynamic>> _maps(dynamic value) {
     if (value is! List) return const [];
     return value
         .whereType<Map>()
@@ -2632,7 +1481,7 @@ class TanteApi {
         .toList();
   }
 
-  static List<Map<String, dynamic>> _requiredMaps(dynamic value, String error) {
+  List<Map<String, dynamic>> _requiredMaps(dynamic value, String error) {
     if (value is! List ||
         value.any(
           (item) => item is! Map || item.keys.any((key) => key is! String),
@@ -2642,14 +1491,14 @@ class TanteApi {
     return value.map((item) => Map<String, dynamic>.from(item as Map)).toList();
   }
 
-  static String _string(dynamic value) => value?.toString() ?? '';
+  String _string(dynamic value) => value?.toString() ?? '';
 
-  static String? _nonEmpty(String? value) {
+  String? _nonEmpty(String? value) {
     final trimmed = value?.trim();
     return trimmed == null || trimmed.isEmpty ? null : trimmed;
   }
 
-  static String _apiErrorMessage(Map<String, dynamic> response) {
+  String _apiErrorMessage(Map<String, dynamic> response) {
     final message = _string(response['message']).trim();
     final details = _formatErrorDetails(response['data']);
     if (details.isNotEmpty && _isMachineReadableError(message)) {
@@ -2659,11 +1508,11 @@ class TanteApi {
     return details;
   }
 
-  static bool _isMachineReadableError(String message) {
+  bool _isMachineReadableError(String message) {
     return RegExp(r'^[A-Z][A-Z0-9_]*$').hasMatch(message);
   }
 
-  static String _formatErrorDetails(Object? value) {
+  String _formatErrorDetails(Object? value) {
     if (value is String) return value.trim();
     if (value is List) {
       return value
@@ -2683,8 +1532,13 @@ class TanteApi {
     return '';
   }
 
-  static int? _int(dynamic value) =>
+  int? _int(dynamic value) =>
       value is num ? value.toInt() : int.tryParse(_string(value));
+}
+
+class TanteApi extends TanteApiBase
+    with AgentApi, OwnerApi, TenantApi, ListingApi {
+  TanteApi({super.client, super.payApiBaseUrl});
 }
 
 void _validateViewingBooking(Map<String, dynamic> booking) {

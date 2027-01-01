@@ -5,15 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:tante/features/landlord/landlord_home.dart';
-import 'package:tante/features/landlord/pages/rental_profile_details_page.dart';
+import 'package:tante/features/owner/owner_home.dart';
+import 'package:tante/features/owner/pages/rental_profile_details_page.dart';
 import 'package:tante/services/tante_api.dart';
 
 const session = AuthSession(
   phoneNumber: '123',
   token: 'token',
   userId: 42,
-  role: 'Landlord',
+  role: 'Owner',
   memberships: [
     {'organizationId': 9, 'organizationName': 'Acme'},
   ],
@@ -121,6 +121,11 @@ class FakeProfileApi extends TanteApi {
   Future<List<Map<String, dynamic>>> getRentalProfiles(
     AuthSession session,
   ) async => [Map.of(current)];
+
+  @override
+  Future<List<Map<String, dynamic>>> getOwnerProfiles(
+    AuthSession session,
+  ) async => [Map.of(current)];
   @override
   Future<List<Map<String, dynamic>>> getProperties(
     int id,
@@ -136,7 +141,7 @@ class FakeProfileApi extends TanteApi {
     int agentId,
   ) async => [];
   @override
-  Future<List<Map<String, dynamic>>> getLandlordLeases(
+  Future<List<Map<String, dynamic>>> getOwnerLeases(
     int id,
     String token,
   ) async => [];
@@ -584,7 +589,7 @@ void main() {
         phoneNumber: '123',
         token: 'token',
         userId: 42,
-        role: 'Landlord',
+        role: 'Owner',
       );
       final api = FakeProfileApi();
       await tester.pumpWidget(details(api, user: user));
@@ -656,7 +661,7 @@ void main() {
       phoneNumber: '123',
       token: 'token',
       userId: 77,
-      role: 'Landlord',
+      role: 'Owner',
       memberships: [
         {'organizationId': 9, 'organizationName': 'Acme'},
         {'organizationId': 10, 'organizationName': 'Other'},
@@ -711,7 +716,7 @@ void main() {
     final api = FakeProfileApi();
     await tester.pumpWidget(
       MaterialApp(
-        home: LandlordHomePage(session: session, api: api),
+        home: OwnerHomePage(session: session, api: api),
       ),
     );
     await tester.pumpAndSettle();

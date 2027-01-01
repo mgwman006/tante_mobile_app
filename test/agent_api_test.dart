@@ -384,7 +384,7 @@ void main() {
   );
 
   test(
-    'agent invitation acceptance uses the backend landlordId contract',
+    'agent invitation acceptance uses the backend ownerId contract',
     () async {
       late http.Request captured;
       final api = TanteApi(
@@ -403,9 +403,9 @@ void main() {
       expect(captured.method, 'POST');
       expect(
         captured.url.path,
-        '/rent-manager/v1/lease-invitations/invite-123/landlord/accept',
+        '/rent-manager/v1/lease-invitations/invite-123/owner/accept',
       );
-      expect(captured.url.queryParameters, {'landlordId': '27'});
+      expect(captured.url.queryParameters, {'ownerId': '27'});
     },
   );
 

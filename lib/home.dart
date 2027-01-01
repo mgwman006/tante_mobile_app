@@ -18,7 +18,7 @@ class HomePage extends StatelessWidget {
       );
     }
     return switch (session.role) {
-      'Landlord' => OwnerHomePage(session: session, api: api),
+      'Owner' => OwnerHomePage(session: session, api: api),
       'Agent' => AgentHomePage(session: session, api: api),
       _ => TenantHomePage(session: session, api: api),
     };

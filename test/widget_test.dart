@@ -6,21 +6,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:tante/features/landlord/pages/create_property_page.dart';
-import 'package:tante/features/landlord/pages/create_rental_unit_flow_page.dart';
-import 'package:tante/features/landlord/pages/create_unit_page.dart';
-import 'package:tante/features/landlord/pages/landlord_properties_page.dart';
-import 'package:tante/features/landlord/pages/landlord_overview_page.dart';
-import 'package:tante/features/landlord/pages/landlord_units_page.dart';
-import 'package:tante/features/landlord/pages/landlord_leases_page.dart';
-import 'package:tante/features/landlord/pages/landlord_viewings_page.dart';
-import 'package:tante/features/landlord/pages/lease_details_page.dart';
-import 'package:tante/features/landlord/pages/property_details_page.dart';
-import 'package:tante/features/landlord/dialogs/create_rental_profile_dialog.dart';
+import 'package:tante/features/owner/pages/create_property_page.dart';
+import 'package:tante/features/owner/pages/create_rental_unit_flow_page.dart';
+import 'package:tante/features/owner/pages/create_unit_page.dart';
+import 'package:tante/features/owner/pages/owner_properties_page.dart';
+import 'package:tante/features/owner/pages/owner_overview_page.dart';
+import 'package:tante/features/owner/pages/owner_units_page.dart';
+import 'package:tante/features/owner/pages/owner_leases_page.dart';
+import 'package:tante/features/owner/pages/owner_viewings_page.dart';
+import 'package:tante/features/owner/pages/lease_details_page.dart';
+import 'package:tante/features/owner/pages/property_details_page.dart';
+import 'package:tante/features/owner/dialogs/create_rental_profile_dialog.dart';
 import 'package:tante/features/auth/complete_user_profile_page.dart';
-import 'package:tante/features/landlord/widgets/image_manager.dart';
-import 'package:tante/features/landlord/widgets/lease_terms_editor.dart';
-import 'package:tante/features/landlord/landlord_home.dart';
+import 'package:tante/features/owner/widgets/image_manager.dart';
+import 'package:tante/features/owner/widgets/lease_terms_editor.dart';
+import 'package:tante/features/owner/owner_home.dart';
 import 'package:tante/features/listing/listings_page.dart';
 import 'package:tante/features/listing/unit_details_page.dart';
 import 'package:tante/features/tenant/tenant_home.dart';
@@ -368,7 +368,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: LandlordLeasesPage(
+          body: OwnerLeasesPage(
             leases: const [
               {'id': 15, 'referenceNumber': 'LEASE-15', 'status': 'PENDING'},
             ],
@@ -386,9 +386,7 @@ void main() {
     expect(find.text('Dates'), findsOneWidget);
   });
 
-  testWidgets('landlord can create a lease from the leases page', (
-    tester,
-  ) async {
+  testWidgets('owner can create a lease from the leases page', (tester) async {
     final requests = <http.Request>[];
     final api = TanteApi(
       client: MockClient((request) async {
@@ -397,7 +395,7 @@ void main() {
             '/property-manager/v1/properties/rental-profile/7') {
           return http.Response(jsonEncode({'success': true, 'data': []}), 200);
         }
-        if (request.url.path == '/rent-manager/v1/leases/landlord') {
+        if (request.url.path == '/rent-manager/v1/leases/owner') {
           return http.Response(
             jsonEncode({
               'success': true,
@@ -427,7 +425,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: LandlordLeasesPage(
+          body: OwnerLeasesPage(
             leases: const [],
             api: api,
             token: 'test-token',
@@ -487,7 +485,7 @@ void main() {
 
     expect(createdLease?['id'], 27);
     final createRequest = requests.singleWhere(
-      (request) => request.url.path == '/rent-manager/v1/leases/landlord',
+      (request) => request.url.path == '/rent-manager/v1/leases/owner',
     );
     expect(createRequest.method, 'POST');
     expect(
@@ -568,9 +566,7 @@ void main() {
     expect(find.text('No unit assigned'), findsNothing);
   });
 
-  testWidgets('landlord can record a full payment block payment', (
-    tester,
-  ) async {
+  testWidgets('owner can record a full payment block payment', (tester) async {
     var changed = 0;
     final api = _FakeTanteApi()
       ..leaseStatus = 'ACTIVE'
@@ -622,13 +618,13 @@ void main() {
     expect(find.text('Payment recorded successfully.'), findsOneWidget);
   });
 
-  testWidgets('landlord lease cards follow the property card layout', (
+  testWidgets('owner lease cards follow the property card layout', (
     tester,
   ) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: LandlordLeasesPage(
+          body: OwnerLeasesPage(
             leases: const [
               {
                 'id': 42,
@@ -666,11 +662,11 @@ void main() {
     );
   });
 
-  testWidgets('landlord leases can be filtered by status', (tester) async {
+  testWidgets('owner leases can be filtered by status', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: LandlordLeasesPage(
+          body: OwnerLeasesPage(
             leases: const [
               {
                 'id': 42,
@@ -701,7 +697,7 @@ void main() {
       'Ended',
       'Terminated',
       'Pending',
-      'Pending Landlord Approval',
+      'Pending Owner Approval',
       'Pending Tenant Approval',
     ]) {
       expect(find.text(status), findsWidgets);
@@ -714,18 +710,18 @@ void main() {
     expect(find.text('No leases match the selected status.'), findsNothing);
   });
 
-  testWidgets('landlord back button returns to the previous visited page', (
+  testWidgets('owner back button returns to the previous visited page', (
     tester,
   ) async {
     final api = _FakeTanteApi();
     await tester.pumpWidget(
       MaterialApp(
-        home: LandlordHomePage(
+        home: OwnerHomePage(
           session: AuthSession(
             phoneNumber: '+255712345678',
             token: 'test-token',
             userId: 42,
-            role: 'LANDLORD',
+            role: 'Owner',
           ),
           api: api,
         ),
@@ -769,13 +765,11 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('landlord overview displays viewing booking count', (
-    tester,
-  ) async {
+  testWidgets('owner overview displays viewing booking count', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: LandlordOverviewPage(
+          body: OwnerOverviewPage(
             profileName: 'Tante Rentals',
             propertyCount: 4,
             unitCount: 5,
@@ -817,12 +811,12 @@ void main() {
       ];
     await tester.pumpWidget(
       MaterialApp(
-        home: LandlordHomePage(
+        home: OwnerHomePage(
           session: const AuthSession(
             phoneNumber: '+255712345678',
             token: 'test-token',
             userId: 42,
-            role: 'Landlord',
+            role: 'Owner',
           ),
           api: api,
         ),
@@ -838,7 +832,7 @@ void main() {
     expect(find.descendant(of: card, matching: find.text('1')), findsOneWidget);
     await tester.tap(find.text('Rental units'));
     await tester.pumpAndSettle();
-    expect(find.byType(LandlordUnitsPage), findsOneWidget);
+    expect(find.byType(OwnerUnitsPage), findsOneWidget);
     expect(api.requestedOwnerUnitProfiles, isNotEmpty);
     expect(api.requestedOwnerUnitProfiles, everyElement(7));
     api.rentalUnits = [
@@ -856,12 +850,12 @@ void main() {
     final api = _FakeTanteApi()..rentalUnitsFailure = 'Unit count failed';
     await tester.pumpWidget(
       MaterialApp(
-        home: LandlordHomePage(
+        home: OwnerHomePage(
           session: const AuthSession(
             phoneNumber: '+255712345678',
             token: 'test-token',
             userId: 42,
-            role: 'Landlord',
+            role: 'Owner',
           ),
           api: api,
         ),
@@ -883,12 +877,12 @@ void main() {
     expect(find.descendant(of: card, matching: find.text('0')), findsOneWidget);
   });
 
-  testWidgets('landlord properties displays structured property addresses', (
+  testWidgets('owner properties displays structured property addresses', (
     tester,
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: LandlordPropertiesPage(
+        home: OwnerPropertiesPage(
           onAddProperty: () {},
           onOpenProperty: (_) {},
           properties: [
@@ -922,13 +916,13 @@ void main() {
     );
   });
 
-  testWidgets('landlord properties page offers an add-property action', (
+  testWidgets('owner properties page offers an add-property action', (
     tester,
   ) async {
     var addTapped = false;
     await tester.pumpWidget(
       MaterialApp(
-        home: LandlordPropertiesPage(
+        home: OwnerPropertiesPage(
           properties: const [],
           onAddProperty: () => addTapped = true,
           onOpenProperty: (_) {},
@@ -950,7 +944,7 @@ void main() {
     Map<String, dynamic>? openedProperty;
     await tester.pumpWidget(
       MaterialApp(
-        home: LandlordPropertiesPage(
+        home: OwnerPropertiesPage(
           properties: const [
             {
               'id': 5,
@@ -1569,7 +1563,7 @@ void main() {
       phoneNumber: '+255712345678',
       token: 'test-token',
       userId: 42,
-      role: 'Landlord',
+      role: 'Owner',
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -1657,7 +1651,7 @@ void main() {
                       phoneNumber: '+255712345678',
                       token: 'test-token',
                       userId: 42,
-                      role: 'Landlord',
+                      role: 'Owner',
                     ),
                     rentalProfileId: 7,
                   ),
@@ -1794,7 +1788,7 @@ void main() {
       phoneNumber: '+255712345678',
       token: 'test-token',
       userId: 42,
-      role: 'Landlord',
+      role: 'Owner',
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -1914,102 +1908,93 @@ void main() {
     },
   );
 
-  test(
-    'landlord viewing APIs follow the rent-manager routes and DTOs',
-    () async {
-      final requests = <http.Request>[];
-      final api = TanteApi(
-        client: MockClient((request) async {
-          requests.add(request);
-          final action = request.url.path.split('/').last;
-          final booking = <String, dynamic>{
-            'id': 99,
-            'reference': 'VB-99',
-            'rentalProfileId': 7,
-            'unitId': 42,
-            'startTime': '2030-02-03T14:30:00',
-            'endTime': '2030-02-03T16:10:00',
-            'requesterUserId': 12,
-            'status': switch (action) {
-              'approve' => 'CONFIRMED',
-              'reject' => 'REJECTED',
-              'cancel' => 'CANCELLED',
-              'outcome' => 'CLOSED',
-              _ => 'PENDING',
-            },
-            'serviceFee': 15000,
-            'paymentStatus': 'PAID',
+  test('owner viewing APIs follow the rent-manager routes and DTOs', () async {
+    final requests = <http.Request>[];
+    final api = TanteApi(
+      client: MockClient((request) async {
+        requests.add(request);
+        final action = request.url.path.split('/').last;
+        final booking = <String, dynamic>{
+          'id': 99,
+          'reference': 'VB-99',
+          'rentalProfileId': 7,
+          'unitId': 42,
+          'startTime': '2030-02-03T14:30:00',
+          'endTime': '2030-02-03T16:10:00',
+          'requesterUserId': 12,
+          'status': switch (action) {
+            'approve' => 'CONFIRMED',
+            'reject' => 'REJECTED',
+            'cancel' => 'CANCELLED',
+            'outcome' => 'CLOSED',
+            _ => 'PENDING',
+          },
+          'serviceFee': 15000,
+          'paymentStatus': 'PAID',
+        };
+        if (action == 'outcome') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          booking['outcome'] = {
+            'id': 5,
+            'bookingId': 99,
+            'type': body['outcome'],
+            'notes': body['notes'],
+            'recordedAt': '2030-02-03T16:10:00',
           };
-          if (action == 'outcome') {
-            final body = jsonDecode(request.body) as Map<String, dynamic>;
-            booking['outcome'] = {
-              'id': 5,
-              'bookingId': 99,
-              'type': body['outcome'],
-              'notes': body['notes'],
-              'recordedAt': '2030-02-03T16:10:00',
-            };
-          }
-          final data = request.method == 'GET' ? [booking] : booking;
-          return http.Response(
-            jsonEncode({'success': true, 'data': data}),
-            200,
-          );
-        }),
-      );
+        }
+        final data = request.method == 'GET' ? [booking] : booking;
+        return http.Response(jsonEncode({'success': true, 'data': data}), 200);
+      }),
+    );
 
-      final bookings = await api.getViewingBookings(7, 'test-token');
-      final approved = await api.approveViewingBooking(
-        bookingId: 99,
-        token: 'test-token',
-      );
-      final rejected = await api.rejectViewingBooking(
-        bookingId: 99,
-        token: 'test-token',
-      );
-      final cancelled = await api.cancelViewingBooking(
-        bookingId: 99,
-        token: 'test-token',
-      );
-      final closed = await api.recordViewingOutcome(
-        bookingId: 99,
-        outcome: 'COMPLETED',
-        notes: 'Viewing completed.',
-        token: 'test-token',
-      );
+    final bookings = await api.getViewingBookings(7, 'test-token');
+    final approved = await api.approveViewingBooking(
+      bookingId: 99,
+      token: 'test-token',
+    );
+    final rejected = await api.rejectViewingBooking(
+      bookingId: 99,
+      token: 'test-token',
+    );
+    final cancelled = await api.cancelViewingBooking(
+      bookingId: 99,
+      token: 'test-token',
+    );
+    final closed = await api.recordViewingOutcome(
+      bookingId: 99,
+      outcome: 'COMPLETED',
+      notes: 'Viewing completed.',
+      token: 'test-token',
+    );
 
-      expect(
-        requests.map((request) => '${request.method} ${request.url.path}'),
-        [
-          'GET /rent-manager/v1/viewings/bookings/by-rental-profile/7',
-          'PATCH /rent-manager/v1/viewings/bookings/99/approve',
-          'PATCH /rent-manager/v1/viewings/bookings/99/reject',
-          'PATCH /rent-manager/v1/viewings/bookings/99/cancel',
-          'PATCH /rent-manager/v1/viewings/bookings/99/outcome',
-        ],
-      );
-      expect(
-        requests.every(
-          (request) =>
-              request.headers['Authorization']?.startsWith('Bearer ') == true,
-        ),
-        isTrue,
-      );
-      expect(
-        requests.skip(1).take(3).every((request) => request.body.isEmpty),
-        isTrue,
-      );
-      expect(jsonDecode(requests.last.body), {
-        'outcome': 'COMPLETED',
-        'notes': 'Viewing completed.',
-      });
-      expect(bookings.single['reference'], 'VB-99');
-      expect(approved['status'], 'CONFIRMED');
-      expect(rejected['status'], 'REJECTED');
-      expect(cancelled['status'], 'CANCELLED');
-      expect((closed['outcome'] as Map)['type'], 'COMPLETED');
-    },
-  );
+    expect(requests.map((request) => '${request.method} ${request.url.path}'), [
+      'GET /rent-manager/v1/viewings/bookings/by-rental-profile/7',
+      'PATCH /rent-manager/v1/viewings/bookings/99/approve',
+      'PATCH /rent-manager/v1/viewings/bookings/99/reject',
+      'PATCH /rent-manager/v1/viewings/bookings/99/cancel',
+      'PATCH /rent-manager/v1/viewings/bookings/99/outcome',
+    ]);
+    expect(
+      requests.every(
+        (request) =>
+            request.headers['Authorization']?.startsWith('Bearer ') == true,
+      ),
+      isTrue,
+    );
+    expect(
+      requests.skip(1).take(3).every((request) => request.body.isEmpty),
+      isTrue,
+    );
+    expect(jsonDecode(requests.last.body), {
+      'outcome': 'COMPLETED',
+      'notes': 'Viewing completed.',
+    });
+    expect(bookings.single['reference'], 'VB-99');
+    expect(approved['status'], 'CONFIRMED');
+    expect(rejected['status'], 'REJECTED');
+    expect(cancelled['status'], 'CANCELLED');
+    expect((closed['outcome'] as Map)['type'], 'COMPLETED');
+  });
 
   test('tenant dashboard APIs follow Rent Manager contracts', () async {
     final requests = <http.Request>[];
@@ -2117,7 +2102,7 @@ void main() {
     });
   });
 
-  testWidgets('landlord viewing bookings enforce payment and record outcomes', (
+  testWidgets('owner viewing bookings enforce payment and record outcomes', (
     tester,
   ) async {
     final api = _FakeTanteApi()
@@ -2138,7 +2123,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: LandlordViewingsPage(
+          body: OwnerViewingsPage(
             api: api,
             rentalProfileId: 7,
             rentalProfileName: 'Tante Rentals',
@@ -2199,7 +2184,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('landlord viewing list shows backend errors and can retry', (
+  testWidgets('owner viewing list shows backend errors and can retry', (
     tester,
   ) async {
     int? loadedBookingCount;
@@ -2211,7 +2196,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: LandlordViewingsPage(
+          body: OwnerViewingsPage(
             api: api,
             rentalProfileId: 7,
             rentalProfileName: 'Tante Rentals',
@@ -2557,7 +2542,7 @@ void main() {
       await tester.tap(find.text('Log in'));
       await tester.pumpAndSettle();
 
-      expect(api.signInRole, 'Landlord');
+      expect(api.signInRole, 'Owner');
       expect(find.text('Step 1 of 3 · Choose property'), findsOneWidget);
       expect(
         find.text('Search for a property or create a new one.'),
@@ -2606,7 +2591,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Owner'));
     await tester.pumpAndSettle();
-    expect(controller.session?.role, 'Landlord');
+    expect(controller.session?.role, 'Owner');
     expect(find.text('Step 1 of 3 · Choose property'), findsOneWidget);
     expect(api.propertySearchRequests, isEmpty);
     await tester.enterText(
@@ -2663,16 +2648,16 @@ void main() {
     expect(find.text('Unit B12 is ready in Green Court.'), findsOneWidget);
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
-    expect(find.byType(LandlordUnitsPage), findsOneWidget);
+    expect(find.byType(OwnerUnitsPage), findsOneWidget);
     expect(
       tester
-          .widget<LandlordUnitsPage>(find.byType(LandlordUnitsPage))
+          .widget<OwnerUnitsPage>(find.byType(OwnerUnitsPage))
           .rentalProfileId,
       7,
     );
     expect(find.textContaining('B12'), findsOneWidget);
     expect(find.text('Homes for rent'), findsNothing);
-    expect(controller.session?.role, 'Landlord');
+    expect(controller.session?.role, 'Owner');
     expect(tester.takeException(), isNull);
   });
 
@@ -2703,7 +2688,7 @@ void main() {
   });
 
   for (final choice in ['Agent', 'Owner']) {
-    final role = choice == 'Agent' ? 'Agent' : 'Landlord';
+    final role = choice == 'Agent' ? 'Agent' : 'Owner';
     testWidgets('Add home sends signed-out $choice to the correct login', (
       tester,
     ) async {
@@ -2810,7 +2795,7 @@ void main() {
             phoneNumber: '+255712345678',
             token: 'test-token',
             userId: 42,
-            role: 'Landlord',
+            role: 'Owner',
           ),
           api: api,
         ),
@@ -2864,7 +2849,7 @@ void main() {
             phoneNumber: '+255712345678',
             token: 'test-token',
             userId: 42,
-            role: 'Landlord',
+            role: 'Owner',
           ),
           api: api,
         ),
@@ -2915,7 +2900,7 @@ void main() {
             phoneNumber: '+255712345678',
             token: 'test-token',
             userId: 42,
-            role: 'Landlord',
+            role: 'Owner',
           ),
           api: api,
         ),
@@ -2964,7 +2949,7 @@ void main() {
             phoneNumber: '+255712345678',
             token: 'test-token',
             userId: 42,
-            role: 'Landlord',
+            role: 'Owner',
           ),
           api: api,
         ),
@@ -3029,7 +3014,7 @@ void main() {
             phoneNumber: '+255712345678',
             token: 'test-token',
             userId: 42,
-            role: 'Landlord',
+            role: 'Owner',
           ),
           api: api,
         ),
@@ -3510,7 +3495,7 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
-        home: Login(api: api, redirectRole: 'Landlord'),
+        home: Login(api: api, redirectRole: 'Owner'),
         onGenerateRoute: (settings) {
           if (settings.name != '/complete-user-profile') return null;
           final args = settings.arguments! as CompleteUserProfileRouteArgs;
@@ -4119,7 +4104,7 @@ void main() {
                               phoneNumber: '+255712345678',
                               token: 'test-token',
                               userId: 42,
-                              role: 'Landlord',
+                              role: 'Owner',
                             ),
                             rentalProfileId: 7,
                             pickImages: () async => [
@@ -4771,7 +4756,7 @@ void main() {
   );
 
   testWidgets(
-    'landlord overview taps metric cards directly and shows rent collection without quick actions',
+    'owner overview taps metric cards directly and shows rent collection without quick actions',
     (tester) async {
       var openedProperties = 0;
       var openedUnits = 0;
@@ -4798,7 +4783,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: LandlordOverviewPage(
+            body: OwnerOverviewPage(
               profileName: 'Tante Rentals',
               propertyCount: 4,
               unitCount: 5,
@@ -4836,7 +4821,7 @@ void main() {
     },
   );
 
-  testWidgets('landlord can action DRAFT viewing bookings', (tester) async {
+  testWidgets('owner can action DRAFT viewing bookings', (tester) async {
     var rejectedBookingId = -1;
     final api = TanteApi(
       client: MockClient((request) async {
@@ -4894,7 +4879,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: LandlordViewingsPage(
+          body: OwnerViewingsPage(
             api: api,
             rentalProfileId: 7,
             rentalProfileName: 'Tante Rentals',
@@ -5194,7 +5179,7 @@ class _FakeTanteApi extends TanteApi {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> getLandlordLeases(
+  Future<List<Map<String, dynamic>>> getOwnerLeases(
     int rentalProfileId,
     String token,
   ) async {
