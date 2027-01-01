@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'package:tante/features/owner/pages/create_property_page.dart';
-import 'package:tante/features/owner/pages/create_lease_page.dart';
-import 'package:tante/features/owner/pages/create_rental_unit_flow_page.dart';
 import 'package:tante/features/owner/pages/owner_leases_page.dart';
 import 'package:tante/features/owner/pages/owner_properties_page.dart';
 import 'package:tante/features/owner/pages/owner_units_page.dart';
@@ -672,22 +670,6 @@ class _AgentHomePageState extends State<AgentHomePage> {
     context,
   ).showSnackBar(SnackBar(content: Text(message)));
 
-  Future<void> _addUnit(int profileId) async {
-    await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => CreateRentalUnitFlowPage(
-          api: _api,
-          session: sessionWithRole(widget.session, 'Agent'),
-          initialRentalProfileId: profileId,
-          returnToUnits: true,
-          onPropertyCreated: _propertyCreated,
-          onUnitCreated: _unitCreated,
-        ),
-      ),
-    );
-  }
-
   void _propertyCreated(int profileId) {
     if (mounted && _profile?['id']?.toString() == '$profileId') {
       _loadSection('properties');
@@ -697,23 +679,6 @@ class _AgentHomePageState extends State<AgentHomePage> {
   void _unitCreated(int profileId) {
     if (mounted && _profile?['id']?.toString() == '$profileId') {
       _loadSection('units');
-    }
-  }
-
-  Future<void> _createLease(int profileId) async {
-    final generation = _generation;
-    final lease = await Navigator.push<Map<String, dynamic>>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => CreateLeasePage(
-          api: _api,
-          rentalProfileId: profileId,
-          token: widget.session.token,
-        ),
-      ),
-    );
-    if (mounted && generation == _generation && lease != null) {
-      await _refreshLeases();
     }
   }
 
@@ -766,10 +731,7 @@ class _AgentHomePageState extends State<AgentHomePage> {
       errors: _sectionErrors,
       summaryRevision: _summaryRevision,
       onRetry: _loadSection,
-      onAddUnit: () => _addUnit(profileId),
-      onCreateLease: () => _createLease(profileId),
-      onProfile: () => setState(() => _tab = 7),
-      onProperties: () => setState(() => _tab = 4),
+      onRefresh: _refresh,
       onUnits: () => setState(() => _tab = 1),
       onLeases: () => setState(() => _tab = 5),
       onViewings: () => setState(() => _tab = 2),

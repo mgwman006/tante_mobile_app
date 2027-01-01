@@ -14,17 +14,14 @@ class AgentOverviewPage extends StatefulWidget {
     required this.leases,
     required this.viewings,
     required this.applications,
-    required this.onProperties,
     required this.onUnits,
     required this.onLeases,
     required this.onViewings,
     required this.onApplications,
+    required this.onRefresh,
     this.loading = const {},
     this.errors = const {},
     this.onRetry,
-    this.onAddUnit,
-    this.onCreateLease,
-    this.onProfile,
     this.summaryRevision = 0,
   });
 
@@ -37,17 +34,14 @@ class AgentOverviewPage extends StatefulWidget {
   final List<Map<String, dynamic>> leases;
   final List<Map<String, dynamic>> viewings;
   final List<Map<String, dynamic>> applications;
-  final VoidCallback onProperties;
   final VoidCallback onUnits;
   final VoidCallback onLeases;
   final VoidCallback onViewings;
   final VoidCallback onApplications;
+  final VoidCallback onRefresh;
   final Set<String> loading;
   final Map<String, String> errors;
   final ValueChanged<String>? onRetry;
-  final VoidCallback? onAddUnit;
-  final VoidCallback? onCreateLease;
-  final VoidCallback? onProfile;
   final int summaryRevision;
 
   @override
@@ -123,27 +117,26 @@ class _AgentOverviewPageState extends State<AgentOverviewPage> {
     final applicationsToFinalize = widget.applications
         .where((application) => application['status'] == 'PAID')
         .length;
-    final upcoming =
-        widget.viewings.where((booking) {
-          final start = _viewingDate(booking['startTime']);
-          return booking['status'] == 'CONFIRMED' &&
-              start != null &&
-              !start.isBefore(DateTime.now());
-        }).toList()..sort((a, b) {
-          final first = _viewingDate(a['startTime'])!;
-          final second = _viewingDate(b['startTime'])!;
-          return first.compareTo(second);
-        });
-
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
       children: [
-        Text(
-          'Dashboard',
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w800,
-            color: const Color(0xFF102F4C),
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Dashboard',
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF102F4C),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Refresh dashboard',
+              onPressed: widget.onRefresh,
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
         ),
         const SizedBox(height: 4),
         Text('Overview for ${widget.profileName}'),
@@ -175,40 +168,6 @@ class _AgentOverviewPageState extends State<AgentOverviewPage> {
           widget.onApplications,
           detail:
               '$applicationsToReview to review · $applicationsToFinalize to finalize',
-        ),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Needs attention',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-                _attention(
-                  'Viewing requests to review',
-                  'viewings',
-                  widget.viewings
-                      .where((item) => item['status'] == 'DRAFT')
-                      .length,
-                  widget.onViewings,
-                ),
-                _attention(
-                  'Lease applications to review',
-                  'applications',
-                  applicationsToReview,
-                  widget.onApplications,
-                ),
-                _attention(
-                  'Paid lease applications to finalize',
-                  'applications',
-                  applicationsToFinalize,
-                  widget.onApplications,
-                ),
-              ],
-            ),
-          ),
         ),
         Card(
           child: Padding(
@@ -277,86 +236,6 @@ class _AgentOverviewPageState extends State<AgentOverviewPage> {
             ),
           ),
         ),
-        const SizedBox(height: 8),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Upcoming confirmed viewings',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: widget.onViewings,
-                      child: const Text('View all'),
-                    ),
-                  ],
-                ),
-                if (widget.loading.contains('viewings'))
-                  const Text('Loading viewings…')
-                else if (widget.errors.containsKey('viewings'))
-                  const Text('Viewings unavailable. Retry above.')
-                else if (upcoming.isEmpty)
-                  const Text('No upcoming confirmed viewings.')
-                else
-                  ...upcoming
-                      .take(5)
-                      .map(
-                        (booking) => ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text('Unit ${booking['unitId']}'),
-                          subtitle: Text(
-                            '${_date(booking['startTime'])} · ${booking['reference'] ?? ''}',
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: widget.onViewings,
-                        ),
-                      ),
-              ],
-            ),
-          ),
-        ),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Quick actions',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    TextButton(
-                      onPressed: widget.onAddUnit,
-                      child: const Text('Add rental unit'),
-                    ),
-                    TextButton(
-                      onPressed: widget.onCreateLease,
-                      child: const Text('Create lease'),
-                    ),
-                    TextButton(
-                      onPressed: widget.onProperties,
-                      child: const Text('Manage properties'),
-                    ),
-                    TextButton(
-                      onPressed: widget.onProfile,
-                      child: const Text('Agent profile'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
       ],
     );
   }
@@ -406,24 +285,6 @@ class _AgentOverviewPageState extends State<AgentOverviewPage> {
     ),
   );
 
-  Widget _attention(
-    String label,
-    String section,
-    int count,
-    VoidCallback onTap,
-  ) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    title: Text(label),
-    trailing: Text(
-      widget.loading.contains(section)
-          ? 'Loading…'
-          : widget.errors.containsKey(section)
-          ? 'Unavailable'
-          : '$count',
-    ),
-    onTap: onTap,
-  );
-
   Widget _amount(String label, Object? value, Color color) => Padding(
     padding: const EdgeInsets.only(top: 8),
     child: Row(
@@ -440,25 +301,6 @@ class _AgentOverviewPageState extends State<AgentOverviewPage> {
   double _number(Object? raw) {
     final value = raw is num ? raw.toDouble() : double.tryParse('$raw');
     return value != null && value.isFinite ? value : 0;
-  }
-
-  String _date(Object? raw) {
-    final date = _viewingDate(raw);
-    if (date == null) return raw?.toString() ?? 'Unknown date';
-    return date.toString().substring(0, 16);
-  }
-
-  DateTime? _viewingDate(Object? raw) {
-    final value = raw?.toString() ?? '';
-    final hasDateTime = RegExp(r'^\d{4}-\d{2}-\d{2}T').hasMatch(value);
-    final hasZone = RegExp(
-      r'(?:Z|[+-]\d{2}:\d{2})$',
-      caseSensitive: false,
-    ).hasMatch(value);
-    final date = DateTime.tryParse(
-      hasDateTime && !hasZone ? '${value}Z' : value,
-    );
-    return date?.toLocal();
   }
 
   String _twoDigits(int value) => value.toString().padLeft(2, '0');

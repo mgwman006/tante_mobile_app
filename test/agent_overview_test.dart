@@ -38,11 +38,11 @@ void main() {
           leases: const [],
           viewings: const [],
           applications: const [],
-          onProperties: () {},
           onUnits: () {},
           onLeases: () {},
           onViewings: () {},
           onApplications: () {},
+          onRefresh: () {},
         ),
       ),
     );
@@ -90,6 +90,7 @@ void main() {
       }),
     );
     var openedApplications = false;
+    var refreshed = false;
     const session = AuthSession(
       phoneNumber: '+255700000000',
       token: 'agent-token',
@@ -128,11 +129,11 @@ void main() {
               {'id': 7, 'status': 'DRAFT'},
               {'id': 8, 'status': 'PAID'},
             ],
-            onProperties: () {},
             onUnits: () {},
             onLeases: () {},
             onViewings: () {},
             onApplications: () => openedApplications = true,
+            onRefresh: () => refreshed = true,
           ),
         ),
       ),
@@ -141,6 +142,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Overview for Demo Agent'), findsOneWidget);
+    expect(find.text('Needs attention'), findsNothing);
+    expect(find.text('Upcoming confirmed viewings'), findsNothing);
+    expect(find.text('Quick actions'), findsNothing);
+    await tester.tap(find.byTooltip('Refresh dashboard'));
+    expect(refreshed, isTrue);
     expect(find.text('1 available'), findsOneWidget);
     expect(find.text('1 to review · 1 to finalize'), findsOneWidget);
     expect(requests.single.url.path, contains('/leases/rental-profile/41/'));
@@ -151,13 +157,6 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('TZS 650000'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Upcoming confirmed viewings'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('Upcoming confirmed viewings'), findsOneWidget);
-    expect(find.text('Unit 2'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Lease applications'),
       -300,

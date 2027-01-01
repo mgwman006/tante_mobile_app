@@ -256,8 +256,7 @@ void main() {
       await openFirst(tester, api);
       await tester.pumpAndSettle();
       expect(find.text('1 available'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Needs attention'), 300);
-      expect(find.text('Needs attention'), findsOneWidget);
+      expect(find.text('Needs attention'), findsNothing);
     },
   );
 
@@ -273,7 +272,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('Unavailable'), findsWidgets);
-    await tester.scrollUntilVisible(find.text('Quick actions'), 250);
+    expect(find.text('Quick actions'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
@@ -331,11 +330,7 @@ void main() {
       await tester.tap(find.text('Retry $section'));
       await tester.pumpAndSettle();
     }
-    await tester.scrollUntilVisible(
-      find.text('Upcoming confirmed viewings'),
-      300,
-    );
-    expect(find.text('No upcoming confirmed viewings.'), findsOneWidget);
+    expect(find.text('Upcoming confirmed viewings'), findsNothing);
   });
 
   testWidgets('rent summary errors retry and month selection reloads', (
@@ -584,7 +579,13 @@ void main() {
       final api = DashboardApi();
       await openFirst(tester, api);
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Add rental unit'), 400);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Rental Units'),
+        ),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Add rental unit'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Create property'));
@@ -673,14 +674,23 @@ void main() {
       expect(find.text('Your properties'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Add rental unit'), 400);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Rental Units'),
+        ),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Add rental unit'));
       await tester.pumpAndSettle();
       expect(find.byType(CreateRentalUnitFlowPage), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Create lease'), 400);
-      await tester.tap(find.text('Create lease'));
+      await tester.tap(find.byTooltip('Menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Leases'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create lease').first);
       await tester.pumpAndSettle();
       expect(find.byType(CreateLeasePage), findsOneWidget);
     },
