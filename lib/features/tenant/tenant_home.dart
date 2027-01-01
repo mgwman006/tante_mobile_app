@@ -5,8 +5,6 @@ import 'tenant_applications_page.dart';
 import 'tenant_lease_details_page.dart';
 import 'tenant_viewings_page.dart';
 import 'tenant_viewing_details_page.dart';
-import 'tenant_profile_page.dart';
-import 'tenant_virtual_account_page.dart';
 import 'package:tante/services/session_scope.dart';
 import 'package:tante/services/tante_api.dart';
 
@@ -29,11 +27,9 @@ class _TenantHomePageState extends State<TenantHomePage> {
   String? _applicationsError;
   String? _invitationsError;
   String? _viewingsError;
-  Map<String, double> _unpaidThroughMonthByCurrency = const {};
-  Map<String, double> _totalOutstandingByCurrency = const {};
-  String? _outstandingError;
-  bool _loadingOutstanding = true;
-  bool _showTotalOutstanding = false;
+  Map<String, dynamic>? _wallet;
+  String? _walletError;
+  bool _loadingWallet = true;
   bool _showEndedLeases = false;
   bool _loading = true;
   String? _error;
@@ -67,7 +63,7 @@ class _TenantHomePageState extends State<TenantHomePage> {
         _leases = leases;
         _loading = false;
       });
-      await _loadOutstanding(leases);
+      final tenantIdForWallet = tenantId;
       final extras = await Future.wait([
         _loadOptionalList(
           () => _api.getLeaseApplicationsByRequester(
@@ -97,6 +93,15 @@ class _TenantHomePageState extends State<TenantHomePage> {
         _viewings = extras[2].items;
         _viewingsError = extras[2].error;
       });
+
+      // Load wallet separately
+      if (tenantIdForWallet != null) {
+        _loadWallet(tenantIdForWallet);
+      } else {
+        if (mounted) {
+          setState(() => _loadingWallet = false);
+        }
+      }
     } on TanteApiException catch (error) {
       if (mounted) {
         setState(() {
@@ -123,99 +128,34 @@ class _TenantHomePageState extends State<TenantHomePage> {
     });
   }
 
-  List<Map<String, dynamic>> get _visibleLeases => _leases.where((lease) {
-    final status = lease['status']?.toString().toUpperCase();
-    return _showEndedLeases ? status == 'ENDED' : status == 'ACTIVE';
-  }).toList();
-
-  List<Map<String, dynamic>> get _activeLeases => _leases
-      .where((lease) => lease['status']?.toString().toUpperCase() == 'ACTIVE')
-      .toList();
-
-  Future<void> _loadOutstanding([List<Map<String, dynamic>>? leases]) async {
-    final activeLeases = (leases ?? _activeLeases)
-        .where((lease) => lease['status']?.toString().toUpperCase() == 'ACTIVE')
-        .toList();
-    setState(() {
-      _loadingOutstanding = true;
-      _outstandingError = null;
-    });
-
+  Future<void> _loadWallet(int tenantId) async {
+    setState(() => _loadingWallet = true);
     try {
-      final leaseSummaries = await Future.wait(
-        activeLeases.map((lease) {
-          final leaseId = _asInt(lease['id']);
-          if (leaseId == null) {
-            throw const TanteApiException(
-              'An active lease is missing its identifier.',
-            );
-          }
-          return _api.getLeaseRentSummary(leaseId, widget.session.token);
-        }),
+      final wallet = await _api.getTenantVirtualAccount(
+        tenantId,
+        widget.session.token,
       );
-      final unpaidThroughMonthByCurrency = <String, double>{};
-      final totalOutstandingByCurrency = <String, double>{};
-      final now = DateTime.now();
-      final endOfCurrentMonth = DateTime(now.year, now.month + 1, 0);
-      for (var index = 0; index < leaseSummaries.length; index++) {
-        final summary = leaseSummaries[index];
-        final lease = activeLeases[index];
-        final rent = lease['rent'] is Map
-            ? Map<String, dynamic>.from(lease['rent'] as Map)
-            : const <String, dynamic>{};
-        final currency = rent['currency']?.toString() ?? 'TZS';
-        final blocks = summary['paymentBlocks'] as List;
-        for (final rawBlock in blocks) {
-          final block = Map<String, dynamic>.from(rawBlock as Map);
-          final startDate = DateTime.tryParse(
-            block['startDate']?.toString() ?? '',
-          );
-          final dueDate = DateTime.tryParse(block['dueDate']?.toString() ?? '');
-          final outstandingValue = block['outstandingAmount'];
-          final outstanding = outstandingValue is num
-              ? outstandingValue.toDouble()
-              : double.tryParse(outstandingValue?.toString() ?? '');
-          final status = block['status']?.toString().toUpperCase();
-          if (startDate == null ||
-              dueDate == null ||
-              outstanding == null ||
-              (status != 'PAID' && status != 'UNPAID')) {
-            throw const TanteApiException(
-              'The rent service returned invalid payment schedule details.',
-            );
-          }
-          if (status == 'UNPAID' && outstanding > 0) {
-            totalOutstandingByCurrency.update(
-              currency,
-              (total) => total + outstanding,
-              ifAbsent: () => outstanding,
-            );
-            if (!startDate.isAfter(endOfCurrentMonth)) {
-              unpaidThroughMonthByCurrency.update(
-                currency,
-                (total) => total + outstanding,
-                ifAbsent: () => outstanding,
-              );
-            }
-          }
-        }
-      }
       if (mounted) {
         setState(() {
-          _unpaidThroughMonthByCurrency = unpaidThroughMonthByCurrency;
-          _totalOutstandingByCurrency = totalOutstandingByCurrency;
-          _loadingOutstanding = false;
+          _wallet = wallet;
+          _walletError = null;
+          _loadingWallet = false;
         });
       }
     } on TanteApiException catch (error) {
       if (mounted) {
         setState(() {
-          _outstandingError = error.message;
-          _loadingOutstanding = false;
+          _walletError = error.message;
+          _loadingWallet = false;
         });
       }
     }
   }
+
+  List<Map<String, dynamic>> get _visibleLeases => _leases.where((lease) {
+    final status = lease['status']?.toString().toUpperCase();
+    return _showEndedLeases ? status == 'ENDED' : status == 'ACTIVE';
+  }).toList();
 
   Future<void> _openViewings() => Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -373,7 +313,7 @@ class _TenantHomePageState extends State<TenantHomePage> {
         'Welcome home${_tenant?['firstName'] == null ? '' : ', ${_tenant!['firstName']}'}',
     subtitle: 'Your rental information, all together.',
     children: [
-      _monthlyDueCard(),
+      _walletCard(),
       _action(
         Icons.mark_email_unread_outlined,
         'Lease invitations',
@@ -398,72 +338,247 @@ class _TenantHomePageState extends State<TenantHomePage> {
             : '${_applications.length} application${_applications.length == 1 ? '' : 's'}',
         _openApplications,
       ),
-      _heading('Quick actions'),
-      _action(
-        Icons.description_outlined,
-        'View lease agreements',
-        'Check your agreement details',
-        () => _navigateToTab(1),
-      ),
-      _heading('Account'),
-      _infoCard(
-        Icons.phone_outlined,
-        'Phone number',
-        widget.session.phoneNumber,
-      ),
-      if (_tenant != null) ...[
-        OutlinedButton.icon(
-          onPressed: () async {
-            final tenant = await Navigator.of(context)
-                .push<Map<String, dynamic>>(
-                  MaterialPageRoute(
-                    builder: (_) => TenantProfilePage(
-                      api: _api,
-                      session: widget.session,
-                      tenant: _tenant,
-                    ),
-                  ),
-                );
-            if (tenant != null && mounted) {
-              setState(() => _tenant = tenant);
-            }
-          },
-          icon: const Icon(Icons.edit_outlined),
-          label: const Text('Edit tenant profile'),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => TenantVirtualAccountPage(
-                api: _api,
-                tenantId: _asInt(_tenant?['id'])!,
-                token: widget.session.token,
-              ),
-            ),
-          ),
-          icon: const Icon(Icons.account_balance_wallet_outlined),
-          label: const Text('Tante Ewallet'),
-        ),
-      ] else
-        FilledButton.icon(
-          onPressed: () async {
-            final tenant = await Navigator.of(context)
-                .push<Map<String, dynamic>>(
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        TenantProfilePage(api: _api, session: widget.session),
-                  ),
-                );
-            if (tenant != null && mounted) {
-              setState(() => _tenant = tenant);
-            }
-          },
-          icon: const Icon(Icons.person_add_alt_1),
-          label: const Text('Create tenant profile'),
-        ),
     ],
   );
+
+  Widget _walletCard() {
+    if (_loadingWallet) {
+      return Card(
+        margin: const EdgeInsets.only(bottom: 12),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Tante Ewallet',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              const Center(
+                child: SizedBox(
+                  height: 40,
+                  width: 40,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_walletError != null) {
+      return Card(
+        margin: const EdgeInsets.only(bottom: 12),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Tante Ewallet',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                  ),
+                  IconButton(
+                    tooltip: 'Retry wallet',
+                    icon: const Icon(Icons.refresh),
+                    onPressed: _load,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFEBEE),
+                  border: Border.all(color: const Color(0xFFCFD8DC)),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.error_outline, color: Color(0xFFC62828)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _walletError!,
+                        style: const TextStyle(
+                          color: Color(0xFFC62828),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_wallet != null) {
+      final balance = _wallet!['balance'] ?? 0;
+      final currency = _wallet!['currency']?.toString() ?? 'TZS';
+      final active = _wallet!['active'] == true;
+
+      return Card(
+        margin: const EdgeInsets.only(bottom: 12),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Tante Ewallet',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                  ),
+                  IconButton(
+                    tooltip: 'Refresh wallet',
+                    icon: const Icon(Icons.refresh),
+                    onPressed: _load,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE6F4F1),
+                  border: Border.all(color: const Color(0xFFB6D9D3)),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Available balance',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: const Color(0xFF475569)),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: active
+                                ? const Color(0xFF15803D)
+                                : const Color(0xFF475569),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            active ? 'Active' : 'Inactive',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '$currency ${(balance as num).round()}',
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(
+                            color: const Color(0xFF0F172A),
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: null,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF536B67),
+                        side: const BorderSide(color: Color(0xFFA8CBC4)),
+                      ),
+                      child: const Text('Withdraw'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // No wallet
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Tante Ewallet',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.account_balance_wallet_outlined,
+                    color: Color(0xFF0F766E),
+                    size: 24,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Set up your Tante Ewallet',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFF0F172A),
+                              ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Create an Ewallet to view and manage its balance here.',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: const Color(0xFF64748B)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _leasePage() => _page(
     title: 'My leases',
@@ -513,85 +628,6 @@ class _TenantHomePageState extends State<TenantHomePage> {
           onTap: () => _openLease(lease),
         ),
       );
-
-  Widget _monthlyDueCard() {
-    final detail = _loadingOutstanding
-        ? 'Calculating outstanding amount...'
-        : _outstandingError != null
-        ? _outstandingError!
-        : _formatOutstanding();
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.payments_outlined, color: Color(0xFF19A75C)),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text(
-                    'Amount due',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                if (_outstandingError != null)
-                  IconButton(
-                    tooltip: 'Retry amount due',
-                    onPressed: () => _loadOutstanding(),
-                    icon: const Icon(Icons.refresh),
-                  )
-                else if (_loadingOutstanding)
-                  const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(
-                  value: false,
-                  label: Text('Unpaid up to this month'),
-                ),
-                ButtonSegment(value: true, label: Text('Total outstanding')),
-              ],
-              selected: {_showTotalOutstanding},
-              onSelectionChanged: (selection) =>
-                  setState(() => _showTotalOutstanding = selection.first),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              detail,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-                color: const Color(0xFF102F4C),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _formatOutstanding() {
-    final amounts = _showTotalOutstanding
-        ? _totalOutstandingByCurrency
-        : _unpaidThroughMonthByCurrency;
-    if (amounts.isEmpty) return 'TZS 0';
-    return amounts.entries
-        .map((entry) => '${entry.key} ${_formatAmount(entry.value)}')
-        .join(' · ');
-  }
-
-  String _formatAmount(double amount) => amount
-      .round()
-      .toString()
-      .replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (match) => ',');
 
   Widget _accountPage() {
     final fullName =
@@ -676,18 +712,6 @@ class _TenantHomePageState extends State<TenantHomePage> {
       const SizedBox(height: 22),
       ...children,
     ],
-  );
-
-  Widget _heading(String text) => Padding(
-    padding: const EdgeInsets.only(top: 24, bottom: 10),
-    child: Text(
-      text,
-      style: const TextStyle(
-        fontSize: 17,
-        fontWeight: FontWeight.w700,
-        color: Color(0xFF102F4C),
-      ),
-    ),
   );
 
   Widget _infoCard(IconData icon, String title, String detail) => Card(

@@ -1,6 +1,16 @@
 import 'package:flutter/material.dart';
 
-class TenantViewingsPage extends StatelessWidget {
+const _bookingStatuses = [
+  'PENDING',
+  'CONFIRMED',
+  'CLOSED',
+  'REJECTED',
+  'CANCELLED',
+  'RESCHEDULED',
+  'DRAFT',
+];
+
+class TenantViewingsPage extends StatefulWidget {
   const TenantViewingsPage({
     super.key,
     required this.bookings,
@@ -15,18 +25,45 @@ class TenantViewingsPage extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
+  State<TenantViewingsPage> createState() => _TenantViewingsPageState();
+}
+
+class _TenantViewingsPageState extends State<TenantViewingsPage> {
+  String _statusFilter = 'ALL';
+
+  List<Map<String, dynamic>> get _filteredBookings {
+    if (_statusFilter == 'ALL') return widget.bookings;
+    if (_statusFilter == 'SETTLED') {
+      return widget.bookings
+          .where(
+            (booking) =>
+                booking['status'] == 'CLOSED' ||
+                (booking['outcome'] is Map &&
+                    booking['outcome']['type'] != null),
+          )
+          .toList();
+    }
+    return widget.bookings
+        .where((booking) => booking['status'] == _statusFilter)
+        .toList();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (error != null) {
+    if (widget.error != null) {
       return _page(
         context,
         children: [
-          Text(error!, textAlign: TextAlign.center),
+          Text(widget.error!, textAlign: TextAlign.center),
           const SizedBox(height: 12),
-          FilledButton(onPressed: onRetry, child: const Text('Try again')),
+          FilledButton(
+            onPressed: widget.onRetry,
+            child: const Text('Try again'),
+          ),
         ],
       );
     }
-    if (bookings.isEmpty) {
+    if (widget.bookings.isEmpty) {
       return _page(
         context,
         children: const [
@@ -42,62 +79,102 @@ class TenantViewingsPage extends StatelessWidget {
 
     return _page(
       context,
-      children: bookings.map((booking) {
-        final status = booking['status']?.toString() ?? 'UNKNOWN';
-        final paymentStatus = booking['paymentStatus']?.toString() ?? 'UNKNOWN';
-        final outcome = booking['outcome'] is Map
-            ? Map<String, dynamic>.from(booking['outcome'] as Map)
-            : null;
-        return Card(
-          margin: const EdgeInsets.only(bottom: 12),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+      children: [
+        DropdownButtonFormField<String>(
+          initialValue: _statusFilter,
+          decoration: const InputDecoration(
+            labelText: 'Filter by status',
+            border: OutlineInputBorder(),
+          ),
+          items: [
+            const DropdownMenuItem(value: 'ALL', child: Text('All statuses')),
+            const DropdownMenuItem(value: 'SETTLED', child: Text('Settled')),
+            ..._bookingStatuses.map(
+              (status) => DropdownMenuItem(
+                value: status,
+                child: Text(_readable(status)),
+              ),
+            ),
+          ],
+          onChanged: (value) {
+            if (value != null) setState(() => _statusFilter = value);
+          },
+        ),
+        const SizedBox(height: 12),
+        if (_filteredBookings.isEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Text(
+                widget.bookings.isEmpty
+                    ? "You haven't requested a viewing yet."
+                    : 'No bookings match this status.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          )
+        else
+          ..._filteredBookings.map((booking) {
+            final status = booking['status']?.toString() ?? 'UNKNOWN';
+            final paymentStatus =
+                booking['paymentStatus']?.toString() ?? 'UNKNOWN';
+            final outcome = booking['outcome'] is Map
+                ? Map<String, dynamic>.from(booking['outcome'] as Map)
+                : null;
+            return Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.event_outlined),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text(
-                        'Viewing booking',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                    Row(
+                      children: [
+                        const Icon(Icons.event_outlined),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'Viewing booking',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        _statusChip(status),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    _detail('Reference', booking['reference']),
+                    _detail('Requested time', _dateTime(booking['startTime'])),
+                    _detail('Until', _dateTime(booking['endTime'])),
+                    if (paymentStatus != 'NOT_REQUIRED') ...[
+                      _detail(
+                        'Viewing fee',
+                        _money(booking['serviceFee'], 'TZS'),
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: _statusChip(paymentStatus),
+                      ),
+                    ],
+                    if (outcome != null)
+                      _detail(
+                        _readable(outcome['type']),
+                        outcome['notes']?.toString(),
+                      ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () => widget.onOpenBooking(booking),
+                        icon: const Icon(Icons.open_in_new),
+                        label: const Text('View details and payment'),
                       ),
                     ),
-                    _statusChip(status),
                   ],
                 ),
-                const SizedBox(height: 14),
-                _detail('Reference', booking['reference']),
-                _detail('Requested time', _dateTime(booking['startTime'])),
-                _detail('Until', _dateTime(booking['endTime'])),
-                if (paymentStatus != 'NOT_REQUIRED') ...[
-                  _detail('Viewing fee', _money(booking['serviceFee'], 'TZS')),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: _statusChip(paymentStatus),
-                  ),
-                ],
-                if (outcome != null)
-                  _detail(
-                    _readable(outcome['type']),
-                    outcome['notes']?.toString(),
-                  ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    onPressed: () => onOpenBooking(booking),
-                    icon: const Icon(Icons.open_in_new),
-                    label: const Text('View details and payment'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      }).toList(),
+              ),
+            );
+          }),
+      ],
     );
   }
 
