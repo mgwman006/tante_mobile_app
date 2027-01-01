@@ -74,7 +74,10 @@ class _CreatePropertyPageState extends State<CreatePropertyPage> {
 
     setState(() => _saving = true);
     try {
-      final property = await widget.api.createProperty(
+      final create = widget.session.role.toLowerCase() == 'agent'
+          ? widget.api.createAgentProperty
+          : widget.api.createProperty;
+      final property = await create(
         rentalProfileId: widget.rentalProfileId,
         createdByUserId: widget.session.userId,
         token: widget.session.token,

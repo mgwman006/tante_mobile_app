@@ -116,25 +116,66 @@ class _ListingsPageState extends State<ListingsPage> {
     _loadListings();
   }
 
-  void _startRentalUnitFlow() {
+  Future<void> _startRentalUnitFlow() async {
+    final role = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Who are you?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: TanteColors.navy,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+              ),
+              onPressed: () => Navigator.pop(dialogContext, 'Agent'),
+              icon: const Icon(Icons.support_agent_rounded),
+              label: const Text('Agent'),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF147A43),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+              ),
+              onPressed: () => Navigator.pop(dialogContext, 'Landlord'),
+              icon: const Icon(Icons.home_work_outlined),
+              label: const Text('Owner'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || role == null) return;
     final controller = SessionScope.maybeOf(context);
     final session = controller?.session;
     if (session == null) {
       Navigator.pushNamed(
         context,
         '/login',
-        arguments: const LoginRouteArgs(
-          redirectRole: 'Landlord',
+        arguments: LoginRouteArgs(
+          redirectRole: role,
           redirectRoute: '/create-rental-unit',
         ),
       );
       return;
     }
-    final landlordSession = sessionWithRole(session, 'Landlord');
+    final selectedSession = sessionWithRole(session, role);
+    controller?.setSession(selectedSession);
     Navigator.pushNamed(
       context,
       '/create-rental-unit',
-      arguments: landlordSession,
+      arguments: selectedSession,
     );
   }
 

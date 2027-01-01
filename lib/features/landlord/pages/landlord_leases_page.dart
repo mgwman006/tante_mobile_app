@@ -23,6 +23,7 @@ class LandlordLeasesPage extends StatefulWidget {
     this.rentalProfileId,
     this.payerUserId,
     this.onLeaseCreated,
+    this.onLeaseChanged,
   });
 
   final List<Map<String, dynamic>> leases;
@@ -31,6 +32,7 @@ class LandlordLeasesPage extends StatefulWidget {
   final int? rentalProfileId;
   final int? payerUserId;
   final ValueChanged<Map<String, dynamic>>? onLeaseCreated;
+  final VoidCallback? onLeaseChanged;
 
   @override
   State<LandlordLeasesPage> createState() => _LandlordLeasesPageState();
@@ -149,6 +151,7 @@ class _LandlordLeasesPageState extends State<LandlordLeasesPage> {
                               api: widget.api!,
                               rentalProfileId: widget.rentalProfileId,
                               payerUserId: widget.payerUserId,
+                              onChanged: widget.onLeaseChanged,
                             ),
                           ),
                         ),

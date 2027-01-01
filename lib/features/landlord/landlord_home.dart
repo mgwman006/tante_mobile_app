@@ -71,7 +71,7 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
       _error = null;
     });
     try {
-      final profiles = await _api.getRentalProfiles(widget.session);
+      final profiles = await _api.getOwnerProfiles(widget.session);
       if (!mounted) return;
       final selectedId = _selectedProfile?['id']?.toString();
       final selected = profiles
@@ -153,7 +153,7 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
       _unitCountError = null;
     });
     try {
-      final units = await _api.getRentalProfileUnits(
+      final units = await _api.getUnitsByOwnerId(
         profileId,
         widget.session.token,
       );
@@ -191,6 +191,7 @@ class _LandlordHomePageState extends State<LandlordHomePage> {
           api: _api,
           session: widget.session,
           rentalProfileId: profileId,
+          roleAware: true,
           profileName: profileName,
         ),
       ),

@@ -19,6 +19,13 @@ class AgentOverviewPage extends StatefulWidget {
     required this.onLeases,
     required this.onViewings,
     required this.onApplications,
+    this.loading = const {},
+    this.errors = const {},
+    this.onRetry,
+    this.onAddUnit,
+    this.onCreateLease,
+    this.onProfile,
+    this.summaryRevision = 0,
   });
 
   final TanteApi api;
@@ -35,6 +42,13 @@ class AgentOverviewPage extends StatefulWidget {
   final VoidCallback onLeases;
   final VoidCallback onViewings;
   final VoidCallback onApplications;
+  final Set<String> loading;
+  final Map<String, String> errors;
+  final ValueChanged<String>? onRetry;
+  final VoidCallback? onAddUnit;
+  final VoidCallback? onCreateLease;
+  final VoidCallback? onProfile;
+  final int summaryRevision;
 
   @override
   State<AgentOverviewPage> createState() => _AgentOverviewPageState();
@@ -45,6 +59,7 @@ class _AgentOverviewPageState extends State<AgentOverviewPage> {
   Map<String, dynamic>? _summary;
   String? _summaryError;
   bool _loadingSummary = true;
+  int _summaryRequest = 0;
 
   @override
   void initState() {
@@ -57,15 +72,22 @@ class _AgentOverviewPageState extends State<AgentOverviewPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.agentProfileId != widget.agentProfileId ||
         oldWidget.session.token != widget.session.token ||
-        oldWidget.leases.length != widget.leases.length) {
+        oldWidget.api != widget.api ||
+        oldWidget.summaryRevision != widget.summaryRevision) {
+      if (oldWidget.agentProfileId != widget.agentProfileId ||
+          oldWidget.session.token != widget.session.token) {
+        _month = DateTime(DateTime.now().year, DateTime.now().month);
+      }
       _loadSummary();
     }
   }
 
   Future<void> _loadSummary() async {
+    final request = ++_summaryRequest;
     setState(() {
       _loadingSummary = true;
       _summaryError = null;
+      _summary = null;
     });
     try {
       final result = await widget.api.getMonthlyRentCollectionSummary(
@@ -74,11 +96,17 @@ class _AgentOverviewPageState extends State<AgentOverviewPage> {
         year: _month.year,
         token: widget.session.token,
       );
-      if (mounted) setState(() => _summary = result);
+      if (mounted && request == _summaryRequest) {
+        setState(() => _summary = result);
+      }
     } on TanteApiException catch (error) {
-      if (mounted) setState(() => _summaryError = error.message);
+      if (mounted && request == _summaryRequest) {
+        setState(() => _summaryError = error.message);
+      }
     } finally {
-      if (mounted) setState(() => _loadingSummary = false);
+      if (mounted && request == _summaryRequest) {
+        setState(() => _loadingSummary = false);
+      }
     }
   }
 
@@ -122,12 +150,14 @@ class _AgentOverviewPageState extends State<AgentOverviewPage> {
         const SizedBox(height: 16),
         _metric(
           'Properties',
+          'properties',
           widget.properties.length,
           Icons.apartment_outlined,
           widget.onProperties,
         ),
         _metric(
           'Rental units',
+          'units',
           widget.units.length,
           Icons.home_work_outlined,
           widget.onUnits,
@@ -136,12 +166,14 @@ class _AgentOverviewPageState extends State<AgentOverviewPage> {
         ),
         _metric(
           'Active leases',
+          'leases',
           widget.leases.where((lease) => lease['status'] == 'ACTIVE').length,
           Icons.description_outlined,
           widget.onLeases,
         ),
         _metric(
           'Viewing requests',
+          'viewings',
           widget.viewings
               .where((booking) => booking['status'] == 'DRAFT')
               .length,
@@ -151,11 +183,46 @@ class _AgentOverviewPageState extends State<AgentOverviewPage> {
         ),
         _metric(
           'Lease applications',
+          'applications',
           widget.applications.length,
           Icons.assignment_outlined,
           widget.onApplications,
           detail:
               '$applicationsToReview to review · $applicationsToFinalize to finalize',
+        ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Needs attention',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+                _attention(
+                  'Viewing requests to review',
+                  'viewings',
+                  widget.viewings
+                      .where((item) => item['status'] == 'DRAFT')
+                      .length,
+                  widget.onViewings,
+                ),
+                _attention(
+                  'Lease applications to review',
+                  'applications',
+                  applicationsToReview,
+                  widget.onApplications,
+                ),
+                _attention(
+                  'Paid lease applications to finalize',
+                  'applications',
+                  applicationsToFinalize,
+                  widget.onApplications,
+                ),
+              ],
+            ),
+          ),
         ),
         Card(
           child: Padding(
@@ -245,7 +312,11 @@ class _AgentOverviewPageState extends State<AgentOverviewPage> {
                     ),
                   ],
                 ),
-                if (upcoming.isEmpty)
+                if (widget.loading.contains('viewings'))
+                  const Text('Loading viewings…')
+                else if (widget.errors.containsKey('viewings'))
+                  const Text('Viewings unavailable. Retry above.')
+                else if (upcoming.isEmpty)
                   const Text('No upcoming confirmed viewings.')
                 else
                   ...upcoming
@@ -265,34 +336,106 @@ class _AgentOverviewPageState extends State<AgentOverviewPage> {
             ),
           ),
         ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Quick actions',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: widget.onAddUnit,
+                      child: const Text('Add rental unit'),
+                    ),
+                    TextButton(
+                      onPressed: widget.onCreateLease,
+                      child: const Text('Create lease'),
+                    ),
+                    TextButton(
+                      onPressed: widget.onProperties,
+                      child: const Text('Manage properties'),
+                    ),
+                    TextButton(
+                      onPressed: widget.onProfile,
+                      child: const Text('Agent profile'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
 
   Widget _metric(
     String title,
+    String section,
     int count,
     IconData icon,
     VoidCallback onTap, {
     String? detail,
   }) => Card(
-    child: ListTile(
-      leading: Icon(icon),
-      title: Text(title),
-      subtitle: detail == null ? null : Text(detail),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            '$count',
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+    child: Column(
+      children: [
+        ListTile(
+          leading: Icon(icon),
+          title: Text(title),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.loading.contains(section)
+                    ? 'Loading…'
+                    : widget.errors.containsKey(section)
+                    ? 'Unavailable'
+                    : '$count',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              if (widget.errors[section] != null)
+                Text(widget.errors[section]!)
+              else if (!widget.loading.contains(section) && detail != null)
+                Text(detail),
+            ],
           ),
-          const SizedBox(width: 8),
-          const Icon(Icons.chevron_right),
-        ],
-      ),
-      onTap: onTap,
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onTap,
+        ),
+        if (widget.errors.containsKey(section))
+          TextButton(
+            onPressed: () => widget.onRetry?.call(section),
+            child: Text('Retry $title'),
+          ),
+      ],
     ),
+  );
+
+  Widget _attention(
+    String label,
+    String section,
+    int count,
+    VoidCallback onTap,
+  ) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    title: Text(label),
+    trailing: Text(
+      widget.loading.contains(section)
+          ? 'Loading…'
+          : widget.errors.containsKey(section)
+          ? 'Unavailable'
+          : '$count',
+    ),
+    onTap: onTap,
   );
 
   Widget _amount(String label, Object? value, Color color) => Padding(

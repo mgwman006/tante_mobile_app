@@ -15,6 +15,11 @@ class LandlordUnitsPage extends StatefulWidget {
     required this.profileName,
     this.pickImages,
     this.listingAppBaseUrl = listingAppUrl,
+    this.roleAware = false,
+    this.isAgent,
+    this.embedded = false,
+    this.onUnitsChanged,
+    this.onPropertyCreated,
   });
 
   final TanteApi api;
@@ -23,12 +28,19 @@ class LandlordUnitsPage extends StatefulWidget {
   final String profileName;
   final ImageFilesPicker? pickImages;
   final String listingAppBaseUrl;
+  final bool roleAware;
+  final bool? isAgent;
+  final bool embedded;
+  final VoidCallback? onUnitsChanged;
+  final ValueChanged<int>? onPropertyCreated;
 
   @override
   State<LandlordUnitsPage> createState() => _LandlordUnitsPageState();
 }
 
 class _LandlordUnitsPageState extends State<LandlordUnitsPage> {
+  bool get _isAgent =>
+      widget.isAgent ?? widget.session.role.toLowerCase() == 'agent';
   List<Map<String, dynamic>> _units = [];
   final Set<int> _updating = {};
   String _search = '';
@@ -47,7 +59,10 @@ class _LandlordUnitsPageState extends State<LandlordUnitsPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.rentalProfileId != widget.rentalProfileId ||
         oldWidget.session.token != widget.session.token ||
-        oldWidget.api != widget.api) {
+        oldWidget.api != widget.api ||
+        oldWidget.isAgent != widget.isAgent ||
+        oldWidget.roleAware != widget.roleAware ||
+        oldWidget.session.role != widget.session.role) {
       _units = [];
       _updating.clear();
       _load();
@@ -61,10 +76,20 @@ class _LandlordUnitsPageState extends State<LandlordUnitsPage> {
       _error = null;
     });
     try {
-      final units = await widget.api.getRentalProfileUnits(
-        widget.rentalProfileId,
-        widget.session.token,
-      );
+      final units = _isAgent
+          ? await widget.api.getAgentWorkspaceUnits(
+              widget.rentalProfileId,
+              widget.session.token,
+            )
+          : widget.roleAware
+          ? await widget.api.getUnitsByOwnerId(
+              widget.rentalProfileId,
+              widget.session.token,
+            )
+          : await widget.api.getRentalProfileUnits(
+              widget.rentalProfileId,
+              widget.session.token,
+            );
       if (!mounted || generation != _generation) return;
       setState(() {
         _units = units;
@@ -81,18 +106,39 @@ class _LandlordUnitsPageState extends State<LandlordUnitsPage> {
 
   Future<void> _addUnit() async {
     final generation = _generation;
+    var changed = false;
     final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => CreateRentalUnitFlowPage(
           api: widget.api,
-          session: widget.session,
+          session:
+              widget.session.role.toLowerCase() ==
+                  (_isAgent ? 'agent' : 'landlord')
+              ? widget.session
+              : sessionWithRole(
+                  widget.session,
+                  _isAgent ? 'Agent' : 'Landlord',
+                ),
           initialRentalProfileId: widget.rentalProfileId,
           returnToUnits: true,
           pickImages: widget.pickImages,
+          onPropertyCreated: widget.onPropertyCreated,
+          onUnitCreated: (profileId) {
+            if (mounted &&
+                generation == _generation &&
+                profileId == widget.rentalProfileId) {
+              changed = true;
+              widget.onUnitsChanged?.call();
+            }
+          },
         ),
       ),
     );
-    if (mounted && generation == _generation && created == true) {
+    if (created == true && !changed && mounted && generation == _generation) {
+      changed = true;
+      widget.onUnitsChanged?.call();
+    }
+    if (mounted && generation == _generation && changed) {
       await _load();
     }
   }
@@ -113,6 +159,7 @@ class _LandlordUnitsPageState extends State<LandlordUnitsPage> {
           return _id(item['id']) == id ? {...item, 'isListed': listed} : item;
         }).toList();
       });
+      widget.onUnitsChanged?.call();
       ScaffoldMessenger.of(context).clearSnackBars();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -184,36 +231,45 @@ class _LandlordUnitsPageState extends State<LandlordUnitsPage> {
     }).toList();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Rental units'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: _loading || _updating.isNotEmpty ? null : _load,
-            icon: _loading
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.refresh_rounded),
-          ),
-          IconButton(
-            tooltip: 'Switch service',
-            onPressed: () => showServiceSwitcher(
-              context: context,
-              session: widget.session,
-              currentService: TanteService.owner,
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: const Text('Rental units'),
+              actions: [
+                IconButton(
+                  tooltip: 'Refresh',
+                  onPressed: _loading || _updating.isNotEmpty ? null : _load,
+                  icon: _loading
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh_rounded),
+                ),
+                IconButton(
+                  tooltip: 'Switch service',
+                  onPressed: () => showServiceSwitcher(
+                    context: context,
+                    session: widget.session,
+                    currentService: TanteService.owner,
+                  ),
+                  icon: const Icon(Icons.apps_rounded),
+                ),
+              ],
             ),
-            icon: const Icon(Icons.apps_rounded),
-          ),
-        ],
-      ),
       body: RefreshIndicator(
         onRefresh: () => _updating.isEmpty ? _load() : Future.value(),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
           children: [
+            if (widget.embedded) ...[
+              Text(
+                'Rental units',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 16),
+            ],
             Align(
               alignment: Alignment.centerLeft,
               child: FilledButton.icon(

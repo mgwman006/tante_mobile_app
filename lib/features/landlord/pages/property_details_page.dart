@@ -15,6 +15,7 @@ class PropertyDetailsPage extends StatefulWidget {
     required this.token,
     this.createdByUserId = 0,
     this.pickImages,
+    this.isAgent = false,
   });
 
   final int propertyId;
@@ -23,6 +24,7 @@ class PropertyDetailsPage extends StatefulWidget {
   final String token;
   final int createdByUserId;
   final ImageFilesPicker? pickImages;
+  final bool isAgent;
 
   @override
   State<PropertyDetailsPage> createState() => _PropertyDetailsPageState();
@@ -97,6 +99,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
           api: widget.api,
           buildingId: buildingId,
           rentalProfileId: widget.rentalProfileId,
+          isAgent: widget.isAgent,
           token: widget.token,
           createdByUserId: widget.createdByUserId,
           numberOfFloors: _intValue(building['numberOfFloors']) ?? 0,

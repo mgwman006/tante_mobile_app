@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'package:tante/features/landlord/pages/create_property_page.dart';
+import 'package:tante/features/landlord/pages/create_lease_page.dart';
+import 'package:tante/features/landlord/pages/create_rental_unit_flow_page.dart';
 import 'package:tante/features/landlord/pages/landlord_leases_page.dart';
 import 'package:tante/features/landlord/pages/landlord_properties_page.dart';
 import 'package:tante/features/landlord/pages/landlord_units_page.dart';
@@ -36,9 +38,14 @@ class _AgentHomePageState extends State<AgentHomePage> {
   Map<String, dynamic>? _virtualAccount;
   Map<String, dynamic>? _profile;
   bool _loading = true;
-  bool _loadingDashboard = false;
   String? _error;
   int _tab = 0;
+  int _generation = 0;
+  int _profileRequest = 0;
+  int _summaryRevision = 0;
+  final Map<String, int> _requests = {};
+  final Set<String> _loadingSections = {};
+  final Map<String, String> _sectionErrors = {};
 
   @override
   void initState() {
@@ -47,13 +54,14 @@ class _AgentHomePageState extends State<AgentHomePage> {
   }
 
   Future<void> _loadProfiles() async {
+    final request = ++_profileRequest;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final profiles = await _api.getAgentProfiles(widget.session);
-      if (!mounted) return;
+      if (!mounted || request != _profileRequest) return;
       setState(() {
         _profiles = profiles;
         _profile = profiles
@@ -67,7 +75,7 @@ class _AgentHomePageState extends State<AgentHomePage> {
         await _loadDashboard(_profile!);
       }
     } on TanteApiException catch (error) {
-      if (mounted) {
+      if (mounted && request == _profileRequest) {
         setState(() {
           _error = error.message;
           _loading = false;
@@ -76,44 +84,132 @@ class _AgentHomePageState extends State<AgentHomePage> {
     }
   }
 
+  Future<void> _refresh() async {
+    final request = ++_profileRequest;
+    final profile = _profile;
+    if (profile == null) return _loadProfiles();
+    setState(() => _summaryRevision++);
+    final dashboard = _loadDashboard(profile);
+    final generation = _generation;
+    try {
+      final profiles = await _api.getAgentProfiles(widget.session);
+      if (!mounted || request != _profileRequest || generation != _generation) {
+        return;
+      }
+      final selected = profiles
+          .where(
+            (item) => item['id']?.toString() == _profile?['id']?.toString(),
+          )
+          .firstOrNull;
+      final removed = _profile != null && selected == null;
+      if (removed) ++_generation;
+      setState(() {
+        _profiles = profiles;
+        if (_profile != null) _profile = selected;
+      });
+      if (removed) {
+        _showMessage('The selected agent profile is no longer available.');
+      }
+    } on TanteApiException catch (error) {
+      if (mounted && request == _profileRequest && generation == _generation) {
+        _showMessage('Could not refresh agent profiles: ${error.message}');
+      }
+    } finally {
+      await dashboard;
+    }
+  }
+
   Future<void> _loadDashboard(Map<String, dynamic> profile) async {
     final id = int.tryParse(profile['id']?.toString() ?? '');
     if (id == null || id <= 0) return;
+    final changed = _profile?['id']?.toString() != id.toString();
+    ++_generation;
     setState(() {
       _profile = profile;
-      _loadingDashboard = true;
-      _error = null;
+      if (changed) {
+        _properties = [];
+        _units = [];
+        _leases = [];
+        _viewings = [];
+        _applications = [];
+        _virtualAccount = null;
+        _tab = 0;
+      }
+    });
+    await Future.wait([
+      for (final section in [
+        'properties',
+        'units',
+        'leases',
+        'viewings',
+        'applications',
+      ])
+        _loadSection(section),
+      _loadInvitations(),
+    ]);
+  }
+
+  Future<void> _loadSection(String section) async {
+    final id = int.tryParse(_profile?['id']?.toString() ?? '');
+    if (id == null) return;
+    final generation = _generation;
+    final request = (_requests[section] ?? 0) + 1;
+    _requests[section] = request;
+    setState(() {
+      _loadingSections.add(section);
+      _sectionErrors.remove(section);
     });
     try {
-      final values = await Future.wait([
-        _api.getPropertiesByAgentId(id),
-        _api.getLeasesByRentalProfile(id, widget.session.token),
-        _api.getViewingBookings(id, widget.session.token),
-        _api.getLeaseApplicationsByRentalProfile(id, widget.session.token),
-        _api.getUnitsByAgentId(id),
-      ]);
-      if (!mounted) return;
+      final values = await switch (section) {
+        'properties' => _api.getAgentWorkspaceProperties(
+          id,
+          widget.session.token,
+        ),
+        'units' => _api.getAgentWorkspaceUnits(id, widget.session.token),
+        'leases' => _api.getLeasesByRentalProfile(id, widget.session.token),
+        'viewings' => _api.getViewingBookings(id, widget.session.token),
+        'applications' => _api.getLeaseApplicationsByRentalProfile(
+          id,
+          widget.session.token,
+        ),
+        _ => throw StateError('Unknown dashboard section'),
+      };
+      if (!mounted ||
+          generation != _generation ||
+          _requests[section] != request) {
+        return;
+      }
       setState(() {
-        _properties = values[0];
-        _leases = values[1];
-        _viewings = values[2];
-        _applications = values[3];
-        _units = values[4];
-        _loadingDashboard = false;
-        _tab = 0;
+        switch (section) {
+          case 'properties':
+            _properties = values;
+          case 'units':
+            _units = values;
+          case 'leases':
+            _leases = values;
+          case 'viewings':
+            _viewings = values;
+          case 'applications':
+            _applications = values;
+        }
+        _loadingSections.remove(section);
       });
-      await _loadInvitations();
     } on TanteApiException catch (error) {
-      if (mounted) {
+      if (mounted &&
+          generation == _generation &&
+          _requests[section] == request) {
         setState(() {
-          _error = error.message;
-          _loadingDashboard = false;
+          _sectionErrors[section] = error.message;
+          _loadingSections.remove(section);
         });
       }
     }
   }
 
   Future<void> _loadInvitations() async {
+    final generation = _generation;
+    final request = (_requests['invitations'] ?? 0) + 1;
+    _requests['invitations'] = request;
     setState(() {
       _invitationError = null;
     });
@@ -122,39 +218,33 @@ class _AgentHomePageState extends State<AgentHomePage> {
         widget.session.phoneNumber,
         widget.session.token,
       );
-      if (mounted) setState(() => _invitations = invitations);
+      if (mounted &&
+          generation == _generation &&
+          _requests['invitations'] == request) {
+        setState(() => _invitations = invitations);
+      }
     } on TanteApiException catch (error) {
-      if (mounted) setState(() => _invitationError = error.message);
+      if (mounted &&
+          generation == _generation &&
+          _requests['invitations'] == request) {
+        setState(() => _invitationError = error.message);
+      }
     }
   }
 
   Future<void> _refreshViewings() async {
-    final id = int.tryParse(_profile?['id']?.toString() ?? '');
-    if (id == null) return;
-    try {
-      final bookings = await _api.getViewingBookings(id, widget.session.token);
-      if (mounted) setState(() => _viewings = bookings);
-    } on TanteApiException catch (error) {
-      if (mounted) _showMessage(error.message);
-    }
+    await _loadSection('viewings');
   }
 
   Future<void> _refreshLeases() async {
-    final id = int.tryParse(_profile?['id']?.toString() ?? '');
-    if (id == null) return;
-    try {
-      final leases = await _api.getLeasesByRentalProfile(
-        id,
-        widget.session.token,
-      );
-      if (mounted) setState(() => _leases = leases);
-    } on TanteApiException catch (error) {
-      if (mounted) _showMessage(error.message);
-    }
+    if (!mounted) return;
+    setState(() => _summaryRevision++);
+    await _loadSection('leases');
   }
 
   Future<void> _switchAgentProfile() async {
     if (_profiles.length <= 1) {
+      ++_generation;
       setState(() => _profile = null);
       return;
     }
@@ -326,17 +416,18 @@ class _AgentHomePageState extends State<AgentHomePage> {
   Future<void> _addProperty() async {
     final id = int.tryParse(_profile?['id']?.toString() ?? '');
     if (id == null) return;
+    final generation = _generation;
     final property = await Navigator.push<Map<String, dynamic>>(
       context,
       MaterialPageRoute(
         builder: (_) => CreatePropertyPage(
           api: _api,
-          session: widget.session,
+          session: sessionWithRole(widget.session, 'Agent'),
           rentalProfileId: id,
         ),
       ),
     );
-    if (property != null && mounted) {
+    if (property != null && mounted && generation == _generation) {
       setState(() => _properties = [..._properties, property]);
     }
   }
@@ -556,6 +647,7 @@ class _AgentHomePageState extends State<AgentHomePage> {
         builder: (_) => PropertyDetailsPage(
           propertyId: propertyId,
           rentalProfileId: profileId,
+          isAgent: true,
           api: _api,
           token: widget.session.token,
           createdByUserId: widget.session.userId,
@@ -579,6 +671,76 @@ class _AgentHomePageState extends State<AgentHomePage> {
     context,
   ).showSnackBar(SnackBar(content: Text(message)));
 
+  Future<void> _addUnit(int profileId) async {
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CreateRentalUnitFlowPage(
+          api: _api,
+          session: sessionWithRole(widget.session, 'Agent'),
+          initialRentalProfileId: profileId,
+          returnToUnits: true,
+          onPropertyCreated: _propertyCreated,
+          onUnitCreated: _unitCreated,
+        ),
+      ),
+    );
+  }
+
+  void _propertyCreated(int profileId) {
+    if (mounted && _profile?['id']?.toString() == '$profileId') {
+      _loadSection('properties');
+    }
+  }
+
+  void _unitCreated(int profileId) {
+    if (mounted && _profile?['id']?.toString() == '$profileId') {
+      _loadSection('units');
+    }
+  }
+
+  Future<void> _createLease(int profileId) async {
+    final generation = _generation;
+    final lease = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CreateLeasePage(
+          api: _api,
+          rentalProfileId: profileId,
+          token: widget.session.token,
+        ),
+      ),
+    );
+    if (mounted && generation == _generation && lease != null) {
+      await _refreshLeases();
+    }
+  }
+
+  Widget _sectionPage(String section, Widget child) {
+    if (_loadingSections.contains(section)) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final error = _sectionErrors[section];
+    if (error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(error, textAlign: TextAlign.center),
+              TextButton(
+                onPressed: () => _loadSection(section),
+                child: const Text('Try again'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return child;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -588,62 +750,91 @@ class _AgentHomePageState extends State<AgentHomePage> {
     if (_profile == null) return _profilePicker();
     final profileId = int.tryParse(_profile!['id']?.toString() ?? '');
     if (profileId == null) return _profilePicker();
-    final pages = [
-      AgentOverviewPage(
+    final overview = AgentOverviewPage(
+      key: ValueKey('overview-$profileId'),
+      api: _api,
+      session: widget.session,
+      agentProfileId: profileId,
+      profileName: _profile!['name']?.toString() ?? 'Agent profile',
+      properties: _properties,
+      units: _units,
+      leases: _leases,
+      viewings: _viewings,
+      applications: _applications,
+      loading: _loadingSections,
+      errors: _sectionErrors,
+      summaryRevision: _summaryRevision,
+      onRetry: _loadSection,
+      onAddUnit: () => _addUnit(profileId),
+      onCreateLease: () => _createLease(profileId),
+      onProfile: () => setState(() => _tab = 7),
+      onProperties: () => setState(() => _tab = 4),
+      onUnits: () => setState(() => _tab = 1),
+      onLeases: () => setState(() => _tab = 5),
+      onViewings: () => setState(() => _tab = 2),
+      onApplications: () => setState(() => _tab = 3),
+    );
+    final page = switch (_tab) {
+      0 => const SizedBox.shrink(),
+      1 => LandlordUnitsPage(
+        key: ValueKey('units-$profileId-$_generation'),
         api: _api,
         session: widget.session,
-        agentProfileId: profileId,
-        profileName: _profile!['name']?.toString() ?? 'Agent profile',
-        properties: _properties,
-        units: _units,
-        leases: _leases,
-        viewings: _viewings,
-        applications: _applications,
-        onProperties: () => setState(() => _tab = 1),
-        onUnits: () => Navigator.push<void>(
-          context,
-          MaterialPageRoute(
-            builder: (_) => LandlordUnitsPage(
-              api: _api,
-              session: widget.session,
-              rentalProfileId: profileId,
-              profileName: _profile!['name']?.toString() ?? 'Agent profile',
-            ),
-          ),
-        ),
-        onLeases: () => setState(() => _tab = 2),
-        onViewings: () => setState(() => _tab = 3),
-        onApplications: () => setState(() => _tab = 4),
-      ),
-      LandlordPropertiesPage(
-        properties: _properties,
-        onAddProperty: _addProperty,
-        onOpenProperty: _openProperty,
-      ),
-      LandlordLeasesPage(
-        leases: _leases,
-        api: _api,
-        token: widget.session.token,
         rentalProfileId: profileId,
-        payerUserId: widget.session.userId,
-        onLeaseCreated: (lease) =>
-            setState(() => _leases = [..._leases, lease]),
+        roleAware: true,
+        isAgent: true,
+        embedded: true,
+        onUnitsChanged: () => _unitCreated(profileId),
+        onPropertyCreated: _propertyCreated,
+        profileName: _profile!['name']?.toString() ?? 'Agent profile',
       ),
-      LandlordViewingsPage(
+      4 => _sectionPage(
+        'properties',
+        LandlordPropertiesPage(
+          properties: _properties,
+          onAddProperty: _addProperty,
+          onOpenProperty: _openProperty,
+        ),
+      ),
+      5 => _sectionPage(
+        'leases',
+        LandlordLeasesPage(
+          leases: _leases,
+          api: _api,
+          token: widget.session.token,
+          rentalProfileId: profileId,
+          payerUserId: widget.session.userId,
+          onLeaseChanged: () {
+            if (mounted && _profile?['id']?.toString() == '$profileId') {
+              _refreshLeases();
+            }
+          },
+          onLeaseCreated: (lease) {
+            setState(() {
+              _leases = [..._leases, lease];
+              _summaryRevision++;
+            });
+          },
+        ),
+      ),
+      2 => LandlordViewingsPage(
+        key: ValueKey('viewings-$profileId-$_generation'),
         api: _api,
         rentalProfileId: profileId,
         rentalProfileName: _profile!['name']?.toString() ?? 'Agent profile',
         token: widget.session.token,
         onBookingsLoaded: (_) => _refreshViewings(),
       ),
-      AgentApplicationsPage(
+      3 => AgentApplicationsPage(
+        key: ValueKey('applications-$profileId-$_generation'),
         api: _api,
         rentalProfileId: profileId,
         token: widget.session.token,
         onApplicationsChanged: (applications) =>
             setState(() => _applications = applications),
       ),
-      AgentInvitationsPage(
+      6 => AgentInvitationsPage(
+        key: ValueKey('invitations-$profileId'),
         api: _api,
         session: widget.session,
         agentProfileId: profileId,
@@ -655,79 +846,127 @@ class _AgentHomePageState extends State<AgentHomePage> {
           await _refreshLeases();
         },
       ),
-      _account(),
-    ];
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'AgentApp',
-              style: TextStyle(fontWeight: FontWeight.w800),
+      _ => _account(),
+    };
+    return PopScope(
+      canPop: _tab == 0,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _tab != 0) setState(() => _tab = 0);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: Builder(
+            builder: (context) => IconButton(
+              tooltip: 'Menu',
+              icon: const Icon(Icons.menu),
+              onPressed: () => Scaffold.of(context).openDrawer(),
             ),
-            Text(
-              _profile!['name']?.toString() ?? 'Agent profile',
-              style: const TextStyle(fontSize: 12),
+          ),
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'AgentApp',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+              Text(
+                _profile!['name']?.toString() ?? 'Agent profile',
+                style: const TextStyle(fontSize: 12),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Switch service',
+              onPressed: _switchService,
+              icon: const Icon(Icons.apps_rounded),
             ),
           ],
         ),
-        actions: [
-          IconButton(
-            tooltip: 'Switch agent profile',
-            onPressed: _switchAgentProfile,
-            icon: const Icon(Icons.switch_account_outlined),
+        drawer: Drawer(
+          child: SafeArea(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  const DrawerHeader(child: Text('AgentApp')),
+                  for (final entry in <(String, IconData, int)>[
+                    ('Dashboard', Icons.dashboard_outlined, 0),
+                    ('Agent Profile', Icons.person_outline, 7),
+                    ('Rental Units', Icons.home_work_outlined, 1),
+                    ('Properties', Icons.apartment_outlined, 4),
+                    ('Viewing Bookings', Icons.event_outlined, 2),
+                    ('Lease Applications', Icons.assignment_outlined, 3),
+                    ('Leases', Icons.description_outlined, 5),
+                    ('Invitations', Icons.mark_email_unread_outlined, 6),
+                    ('Account', Icons.account_circle_outlined, 7),
+                  ])
+                    ListTile(
+                      leading: Icon(entry.$2),
+                      title: Text(entry.$1),
+                      onTap: () {
+                        Navigator.pop(context);
+                        setState(() => _tab = entry.$3);
+                      },
+                    ),
+                  ListTile(
+                    leading: const Icon(Icons.switch_account_outlined),
+                    title: const Text('Switch agent profile'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _switchAgentProfile();
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.refresh),
+                    title: const Text('Refresh'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _refresh();
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.logout),
+                    title: const Text('Log out'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _logout();
+                    },
+                  ),
+                ],
+              ),
+            ),
           ),
-          IconButton(
-            tooltip: 'Switch service',
-            onPressed: _switchService,
-            icon: const Icon(Icons.apps_rounded),
-          ),
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: _loadProfiles,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
-      body: _loadingDashboard
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-          ? _errorBody()
-          : IndexedStack(index: _tab, children: pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (index) => setState(() => _tab = index),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.grid_view_rounded),
-            label: 'Overview',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.apartment_rounded),
-            label: 'Properties',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.description_outlined),
-            label: 'Leases',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.event_outlined),
-            label: 'Viewings',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.assignment_outlined),
-            label: 'Applications',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.mark_email_unread_outlined),
-            label: 'Invitations',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            label: 'Account',
-          ),
-        ],
+        ),
+        body: Stack(
+          children: [
+            Offstage(offstage: _tab != 0, child: overview),
+            if (_tab != 0) page,
+          ],
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _tab < 4 ? _tab : 0,
+          onDestinationSelected: (index) => setState(() => _tab = index),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.grid_view_rounded),
+              label: 'Overview',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.home_work_outlined),
+              label: 'Rental Units',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.event_outlined),
+              label: 'Viewings',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.assignment_outlined),
+              label: 'Lease Applications',
+            ),
+          ],
+        ),
       ),
     );
   }

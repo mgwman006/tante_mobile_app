@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,65 @@ import 'package:tante/features/agent/agent_overview_page.dart';
 import 'package:tante/services/tante_api.dart';
 
 void main() {
+  testWidgets('late rent summary from another profile is ignored', (
+    tester,
+  ) async {
+    final first = Completer<http.Response>();
+    final second = Completer<http.Response>();
+    final api = TanteApi(
+      client: MockClient(
+        (request) =>
+            request.url.path.contains('/1/') ? first.future : second.future,
+      ),
+    );
+    const session = AuthSession(
+      phoneNumber: '123',
+      token: 'token',
+      userId: 7,
+      role: 'Agent',
+    );
+    Widget page(int id) => MaterialApp(
+      home: Scaffold(
+        body: AgentOverviewPage(
+          api: api,
+          session: session,
+          agentProfileId: id,
+          profileName: 'Agent $id',
+          properties: const [],
+          units: const [],
+          leases: const [],
+          viewings: const [],
+          applications: const [],
+          onProperties: () {},
+          onUnits: () {},
+          onLeases: () {},
+          onViewings: () {},
+          onApplications: () {},
+        ),
+      ),
+    );
+    http.Response summary(int amount) => http.Response(
+      jsonEncode({
+        'success': true,
+        'data': {
+          'totalExpectedAmount': amount,
+          'totalAmountPaid': amount ~/ 2,
+          'totalOutstandingAmount': 0,
+          'progressPercentage': 100,
+        },
+      }),
+      200,
+    );
+    await tester.pumpWidget(page(1));
+    await tester.pumpWidget(page(2));
+    second.complete(summary(222));
+    await tester.pump();
+    first.complete(summary(999));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('TZS 222'), 300);
+    expect(find.text('TZS 999'), findsNothing);
+  });
+
   testWidgets('Agent dashboard shows role-specific work and rent summary', (
     tester,
   ) async {
@@ -81,19 +141,28 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Overview for Demo Agent'), findsOneWidget);
-    expect(find.text('65% collected'), findsOneWidget);
-    expect(find.text('TZS 650000'), findsOneWidget);
     expect(find.text('1 available'), findsOneWidget);
     expect(find.text('1 to review · 1 to finalize'), findsOneWidget);
     expect(requests.single.url.path, contains('/leases/rental-profile/41/'));
 
+    await tester.scrollUntilVisible(
+      find.text('65% collected'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('TZS 650000'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Upcoming confirmed viewings'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Upcoming confirmed viewings'), findsOneWidget);
-    await tester.ensureVisible(find.text('Lease applications'));
+    expect(find.text('Unit 2'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Lease applications'),
+      -300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Lease applications'));
     expect(openedApplications, isTrue);
   });

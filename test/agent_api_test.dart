@@ -196,6 +196,36 @@ void main() {
     },
   );
 
+  test(
+    'owner profiles use dedicated owner endpoints, never rentalprofiles',
+    () async {
+      final paths = <String>[];
+      final api = TanteApi(
+        client: MockClient((request) async {
+          paths.add(request.url.path);
+          return success([
+            {
+              'id': 42,
+              'name': 'Owner One',
+              'type': 'OWNER',
+              'userAccountId': 12,
+              'organizationId': null,
+            },
+          ]);
+        }),
+      );
+
+      final profiles = await api.getOwnerProfiles(session);
+
+      expect(profiles.map((profile) => profile['id']), [42]);
+      expect(paths, [
+        '/rent-manager/v1/owners/12/0',
+        '/rent-manager/v1/owners/12/5',
+      ]);
+      expect(paths.any((path) => path.contains('/rentalprofiles/')), isFalse);
+    },
+  );
+
   test('tenant lookup uses userAccountId and validates the response', () async {
     late http.Request captured;
     final api = TanteApi(

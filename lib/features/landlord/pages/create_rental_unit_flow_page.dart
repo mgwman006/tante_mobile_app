@@ -18,6 +18,8 @@ class CreateRentalUnitFlowPage extends StatefulWidget {
     this.pickImages,
     this.initialRentalProfileId,
     this.returnToUnits = false,
+    this.onPropertyCreated,
+    this.onUnitCreated,
   });
 
   final AuthSession session;
@@ -25,6 +27,8 @@ class CreateRentalUnitFlowPage extends StatefulWidget {
   final ImageFilesPicker? pickImages;
   final int? initialRentalProfileId;
   final bool returnToUnits;
+  final ValueChanged<int>? onPropertyCreated;
+  final ValueChanged<int>? onUnitCreated;
 
   @override
   State<CreateRentalUnitFlowPage> createState() =>
@@ -32,6 +36,7 @@ class CreateRentalUnitFlowPage extends StatefulWidget {
 }
 
 class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
+  bool get _isAgent => widget.session.role.toLowerCase() == 'agent';
   final _searchController = TextEditingController();
   List<Map<String, dynamic>> _profiles = const [];
   PropertySearchPage? _propertyResults;
@@ -67,7 +72,9 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
       _error = null;
     });
     try {
-      final profiles = await widget.api.getRentalProfiles(widget.session);
+      final profiles = _isAgent
+          ? await widget.api.getAgentProfiles(widget.session)
+          : await widget.api.getOwnerProfiles(widget.session);
       if (!mounted) return;
       _profiles = profiles;
       if (widget.initialRentalProfileId != null) {
@@ -154,8 +161,12 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
   Future<void> _createProfile() async {
     final profile = await showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (context) =>
-          CreateRentalProfileDialog(api: widget.api, session: widget.session),
+      builder: (context) => CreateRentalProfileDialog(
+        api: widget.api,
+        session: widget.session,
+        dedicated: true,
+        isAgent: _isAgent,
+      ),
     );
     if (!mounted || profile == null) return;
     setState(() {
@@ -199,6 +210,7 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
       ),
     );
     if (!mounted || property == null) return;
+    widget.onPropertyCreated?.call(profileId);
     if (rentalProfileIdFrom(property['id']) == null) {
       _showError('The property service did not return a valid property ID.');
       return;
@@ -377,6 +389,7 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
           api: widget.api,
           buildingId: buildingId,
           rentalProfileId: profileId,
+          isAgent: _isAgent,
           token: widget.session.token,
           createdByUserId: widget.session.userId,
           numberOfFloors: _numberOfFloors(building),
@@ -386,6 +399,7 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
       ),
     );
     if (!mounted || unit == null) return;
+    widget.onUnitCreated?.call(profileId);
     setState(() {
       _createdUnit = unit;
       _step = 2;
@@ -414,11 +428,13 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
             onPressed: () => showServiceSwitcher(
               context: context,
               session: widget.session,
-              currentService: TanteService.owner,
+              currentService: _isAgent
+                  ? TanteService.agent
+                  : TanteService.owner,
             ),
             icon: const Icon(Icons.apps_rounded),
           ),
-          if (_profiles.length > 1 && !widget.returnToUnits)
+          if (_profiles.isNotEmpty && !widget.returnToUnits)
             IconButton(
               tooltip: 'Switch rental profile',
               onPressed: _switchProfile,
@@ -695,21 +711,21 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
 
   Widget _noProfilePanel() {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(Icons.business_outlined, size: 44),
             const SizedBox(height: 12),
-            const Text(
-              'Create a rental profile to get started.',
+            Text(
+              'Create an ${_isAgent ? 'agent' : 'owner'} profile to get started.',
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
             FilledButton(
               onPressed: _createProfile,
-              child: const Text('Create rental profile'),
+              child: Text('Create ${_isAgent ? 'agent' : 'owner'} profile'),
             ),
           ],
         ),
@@ -795,6 +811,8 @@ class _CreateRentalUnitFlowPageState extends State<CreateRentalUnitFlowPage> {
                       api: widget.api,
                       session: widget.session,
                       rentalProfileId: profileId,
+                      roleAware: true,
+                      isAgent: _isAgent,
                       profileName:
                           _profile?['name']?.toString() ?? 'Rental profile',
                       pickImages: widget.pickImages,

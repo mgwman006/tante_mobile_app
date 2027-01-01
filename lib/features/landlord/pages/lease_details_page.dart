@@ -20,6 +20,7 @@ class LeaseDetailsPage extends StatefulWidget {
     required this.api,
     this.rentalProfileId,
     this.payerUserId,
+    this.onChanged,
   });
 
   final int leaseId;
@@ -27,6 +28,7 @@ class LeaseDetailsPage extends StatefulWidget {
   final TanteApi api;
   final int? rentalProfileId;
   final int? payerUserId;
+  final VoidCallback? onChanged;
 
   @override
   State<LeaseDetailsPage> createState() => _LeaseDetailsPageState();
@@ -125,6 +127,7 @@ class _LeaseDetailsPageState extends State<LeaseDetailsPage>
             ? null
             : widget.api.getUnitDetails(unitId, token: widget.token);
       });
+      widget.onChanged?.call();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Lease updated successfully.')),
       );
@@ -323,6 +326,7 @@ class _LeaseDetailsPageState extends State<LeaseDetailsPage>
         token: widget.token,
       );
       if (!mounted) return;
+      widget.onChanged?.call();
       setState(() => _paymentFuture = null);
       _loadPaymentSummary();
       ScaffoldMessenger.of(context).showSnackBar(

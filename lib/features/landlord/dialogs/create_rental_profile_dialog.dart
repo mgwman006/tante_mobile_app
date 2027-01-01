@@ -6,10 +6,14 @@ class CreateRentalProfileDialog extends StatefulWidget {
     super.key,
     required this.api,
     required this.session,
+    this.dedicated = false,
+    this.isAgent = false,
   });
 
   final TanteApi api;
   final AuthSession session;
+  final bool dedicated;
+  final bool isAgent;
 
   @override
   State<CreateRentalProfileDialog> createState() =>
@@ -52,17 +56,35 @@ class _CreateRentalProfileDialogState extends State<CreateRentalProfileDialog> {
     if (_saving || !_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
-      final profile = await widget.api.createRentalProfile(
-        session: widget.session,
-        name: _nameController.text,
-        phoneNumber: _phoneController.text,
-        email: _emailController.text,
-        type: _type,
-        viewingServiceFee: double.parse(
-          _viewingServiceFeeController.text.trim(),
-        ),
-        organizationId: _type == 'BUSINESS' ? _organizationId : null,
-      );
+      final fee = double.parse(_viewingServiceFeeController.text.trim());
+      final profile = widget.dedicated
+          ? widget.isAgent
+                ? await widget.api.createAgentProfile(
+                    session: widget.session,
+                    name: _nameController.text,
+                    subscriptionPackage: _type,
+                    viewingServiceFee: fee,
+                    organizationId: _organizationId,
+                    email: _emailController.text,
+                  )
+                : await widget.api.createOwnerProfile(
+                    session: widget.session,
+                    name: _nameController.text,
+                    phoneNumber: _phoneController.text,
+                    subscriptionPackage: _type,
+                    viewingServiceFee: fee,
+                    organizationId: _organizationId,
+                    email: _emailController.text,
+                  )
+          : await widget.api.createRentalProfile(
+              session: widget.session,
+              name: _nameController.text,
+              phoneNumber: _phoneController.text,
+              email: _emailController.text,
+              type: _type,
+              viewingServiceFee: fee,
+              organizationId: _type == 'BUSINESS' ? _organizationId : null,
+            );
       if (mounted) Navigator.pop(context, profile);
     } on TanteApiException catch (error) {
       if (mounted) {
@@ -80,7 +102,11 @@ class _CreateRentalProfileDialogState extends State<CreateRentalProfileDialog> {
     final organizations = _organizations;
     final hasOrganizations = organizations.isNotEmpty;
     return AlertDialog(
-      title: const Text('Create rental profile'),
+      title: Text(
+        widget.dedicated
+            ? 'Create ${widget.isAgent ? 'agent' : 'owner'} profile'
+            : 'Create rental profile',
+      ),
       content: SingleChildScrollView(
         child: Form(
           key: _formKey,
@@ -105,6 +131,7 @@ class _CreateRentalProfileDialogState extends State<CreateRentalProfileDialog> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _phoneController,
+                enabled: !widget.dedicated || !widget.isAgent,
                 keyboardType: TextInputType.phone,
                 decoration: const InputDecoration(
                   labelText: 'Phone number',
@@ -159,21 +186,68 @@ class _CreateRentalProfileDialogState extends State<CreateRentalProfileDialog> {
                   labelText: 'Rental profile type',
                   prefixIcon: Icon(Icons.category_outlined),
                 ),
-                items: const [
-                  DropdownMenuItem(
+                items: [
+                  const DropdownMenuItem(
                     value: 'INDIVIDUAL',
                     child: Text('Individual'),
                   ),
-                  DropdownMenuItem(value: 'BUSINESS', child: Text('Business')),
+                  if (widget.dedicated)
+                    const DropdownMenuItem(
+                      value: 'BASIC',
+                      child: Text('Basic'),
+                    ),
+                  const DropdownMenuItem(
+                    value: 'BUSINESS',
+                    child: Text('Business'),
+                  ),
+                  if (widget.dedicated)
+                    const DropdownMenuItem(
+                      value: 'ENTERPRISE',
+                      child: Text('Enterprise'),
+                    ),
                 ],
                 onChanged: _saving
                     ? null
                     : (value) => setState(() {
                         _type = value ?? 'INDIVIDUAL';
-                        if (_type != 'BUSINESS') _organizationId = null;
+                        if (_type == 'INDIVIDUAL') _organizationId = null;
                       }),
               ),
-              if (_type == 'BUSINESS') ...[
+              if (widget.dedicated &&
+                  _type != 'INDIVIDUAL' &&
+                  hasOrganizations) ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int?>(
+                  initialValue: _organizationId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Organization (optional)',
+                  ),
+                  items: [
+                    const DropdownMenuItem<int?>(
+                      value: null,
+                      child: Text('Personal'),
+                    ),
+                    ...organizations.map((membership) {
+                      final rawId = membership['organizationId'];
+                      final id = rawId is num
+                          ? rawId.toInt()
+                          : int.parse(rawId.toString());
+                      return DropdownMenuItem<int?>(
+                        value: id,
+                        child: Text(
+                          membership['organizationName']?.toString() ??
+                              'Organization $id',
+                        ),
+                      );
+                    }),
+                  ],
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() => _organizationId = value),
+                ),
+              ],
+              if (!widget.dedicated && _type == 'BUSINESS') ...[
                 const SizedBox(height: 12),
                 if (hasOrganizations)
                   DropdownButtonFormField<int>(
@@ -221,7 +295,11 @@ class _CreateRentalProfileDialogState extends State<CreateRentalProfileDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
-          onPressed: _saving || (_type == 'BUSINESS' && !hasOrganizations)
+          onPressed:
+              _saving ||
+                  (!widget.dedicated &&
+                      _type == 'BUSINESS' &&
+                      !hasOrganizations)
               ? null
               : _submit,
           child: _saving

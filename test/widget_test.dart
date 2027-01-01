@@ -571,6 +571,7 @@ void main() {
   testWidgets('landlord can record a full payment block payment', (
     tester,
   ) async {
+    var changed = 0;
     final api = _FakeTanteApi()
       ..leaseStatus = 'ACTIVE'
       ..paymentBlocks = [
@@ -593,6 +594,7 @@ void main() {
           api: api,
           rentalProfileId: 7,
           payerUserId: 5,
+          onChanged: () => changed++,
         ),
       ),
     );
@@ -616,6 +618,7 @@ void main() {
     expect(api.recordedPaymentAmount, 850000);
     expect(api.recordedPaymentReference, 'RCPT-19');
     expect(api.recordedPaymentUserId, 5);
+    expect(changed, 1);
     expect(find.text('Payment recorded successfully.'), findsOneWidget);
   });
 
@@ -836,7 +839,8 @@ void main() {
     await tester.tap(find.text('Rental units'));
     await tester.pumpAndSettle();
     expect(find.byType(LandlordUnitsPage), findsOneWidget);
-    expect(api.requestedRentalUnitProfiles, everyElement(7));
+    expect(api.requestedOwnerUnitProfiles, isNotEmpty);
+    expect(api.requestedOwnerUnitProfiles, everyElement(7));
     api.rentalUnits = [
       ...api.rentalUnits,
       {...api.rentalUnits.first, 'id': 43},
@@ -1195,7 +1199,7 @@ void main() {
     expect(request.headers['Authorization'], 'Bearer test-token');
     expect(body, {
       'unitNumber': 'A2',
-      'rentalProfileId': 7,
+      'ownerId': 7,
       'numberOfBedrooms': 2,
       'numberOfBathrooms': 1,
       'numberParkingSpots': 1,
@@ -1515,7 +1519,8 @@ void main() {
       );
       expect(request.headers['Authorization'], 'Bearer test-token');
       expect(body, {
-        'createdByUserId': 42,
+        'createdByUserAccountId': 42,
+        'registeredBy': 'OWNER',
         'name': 'Green Court',
         'type': 'COMPOUND',
         'numberOfBuildings': 2,
@@ -1618,7 +1623,8 @@ void main() {
     await tester.pumpAndSettle();
 
     final body = jsonDecode(request.body) as Map<String, dynamic>;
-    expect(body['createdByUserId'], 42);
+    expect(body['createdByUserAccountId'], 42);
+    expect(body['registeredBy'], 'OWNER');
     expect(body['name'], 'Green Court');
     expect(body['type'], 'STAND_ALONE_HOUSE');
     expect(body['description'], '<p>A sunny home</p>');
@@ -2540,6 +2546,9 @@ void main() {
       );
       await tester.tap(find.text('Add home'));
       await tester.pumpAndSettle();
+      expect(find.text('Who are you?'), findsOneWidget);
+      await tester.tap(find.text('Owner'));
+      await tester.pumpAndSettle();
 
       expect(find.text('Welcome to Tante'), findsOneWidget);
       expect(find.text('Log in'), findsOneWidget);
@@ -2595,7 +2604,9 @@ void main() {
 
     await tester.tap(find.text('Add home'));
     await tester.pumpAndSettle();
-    expect(controller.session?.role, 'Tenant');
+    await tester.tap(find.text('Owner'));
+    await tester.pumpAndSettle();
+    expect(controller.session?.role, 'Landlord');
     expect(find.text('Step 1 of 3 · Choose property'), findsOneWidget);
     expect(api.propertySearchRequests, isEmpty);
     await tester.enterText(
@@ -2661,8 +2672,129 @@ void main() {
     );
     expect(find.textContaining('B12'), findsOneWidget);
     expect(find.text('Homes for rent'), findsNothing);
-    expect(controller.session?.role, 'Tenant');
+    expect(controller.session?.role, 'Landlord');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Add home role buttons have distinct colors and spacing', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(home: ListingsPage(api: _FakeTanteApi())),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add home'));
+    await tester.pumpAndSettle();
+
+    final agent = find.widgetWithText(FilledButton, 'Agent');
+    final owner = find.widgetWithText(FilledButton, 'Owner');
+    final agentColor = tester
+        .widget<FilledButton>(agent)
+        .style!
+        .backgroundColor!
+        .resolve({});
+    final ownerColor = tester
+        .widget<FilledButton>(owner)
+        .style!
+        .backgroundColor!
+        .resolve({});
+    expect(agentColor, isNot(ownerColor));
+    expect(tester.getTopLeft(owner).dy - tester.getBottomLeft(agent).dy, 12);
+  });
+
+  for (final choice in ['Agent', 'Owner']) {
+    final role = choice == 'Agent' ? 'Agent' : 'Landlord';
+    testWidgets('Add home sends signed-out $choice to the correct login', (
+      tester,
+    ) async {
+      LoginRouteArgs? loginArguments;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ListingsPage(api: _FakeTanteApi()),
+          onGenerateRoute: (settings) {
+            if (settings.name != '/login') return null;
+            loginArguments = settings.arguments as LoginRouteArgs;
+            return MaterialPageRoute<AuthSession>(
+              settings: settings,
+              builder: (_) => const Scaffold(body: Text('Login destination')),
+            );
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add home'));
+      await tester.pumpAndSettle();
+      expect(find.text('Who are you?'), findsOneWidget);
+      await tester.tap(find.text(choice));
+      await tester.pumpAndSettle();
+      expect(find.text('Login destination'), findsOneWidget);
+      expect(loginArguments?.redirectRole, role);
+      expect(loginArguments?.redirectRoute, '/create-rental-unit');
+    });
+
+    testWidgets('Add home switches signed-in user to $choice', (tester) async {
+      const session = AuthSession(
+        phoneNumber: '+255712345678',
+        token: 'test-token',
+        userId: 42,
+        role: 'Tenant',
+      );
+      final controller = SessionController()..setSession(session);
+      AuthSession? flowSession;
+      await tester.pumpWidget(
+        SessionScope(
+          controller: controller,
+          child: MaterialApp(
+            home: ListingsPage(api: _FakeTanteApi()),
+            onGenerateRoute: (settings) {
+              if (settings.name != '/create-rental-unit') return null;
+              flowSession = settings.arguments as AuthSession;
+              return MaterialPageRoute<void>(
+                settings: settings,
+                builder: (_) =>
+                    const Scaffold(body: Text('Create destination')),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add home'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(choice));
+      await tester.pumpAndSettle();
+      expect(find.text('Create destination'), findsOneWidget);
+      expect(flowSession?.role, role);
+      expect(flowSession?.token, session.token);
+      expect(flowSession?.userId, session.userId);
+      expect(controller.session?.role, role);
+    });
+  }
+
+  testWidgets('cancelling Add home leaves the current session unchanged', (
+    tester,
+  ) async {
+    const session = AuthSession(
+      phoneNumber: '+255712345678',
+      token: 'test-token',
+      userId: 42,
+      role: 'Tenant',
+    );
+    final controller = SessionController()..setSession(session);
+    await tester.pumpWidget(
+      SessionScope(
+        controller: controller,
+        child: MaterialApp(home: ListingsPage(api: _FakeTanteApi())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add home'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Who are you?'), findsNothing);
+    expect(find.text('Homes for rent'), findsOneWidget);
+    expect(controller.session, same(session));
   });
 
   testWidgets('rental-unit wizard can create a property from step one', (
@@ -4930,6 +5062,7 @@ class _FakeTanteApi extends TanteApi {
   List<Map<String, dynamic>> rentalUnits = const [];
   String? rentalUnitsFailure;
   final List<int> requestedRentalUnitProfiles = [];
+  final List<int> requestedOwnerUnitProfiles = [];
   bool failPropertyDetailsOnce = false;
   int propertyDetailsRequests = 0;
   List<Map<String, dynamic>> viewingBookings = const [];
@@ -4967,6 +5100,20 @@ class _FakeTanteApi extends TanteApi {
   ) async {
     return [
       {'id': 7, 'name': 'Tante Rentals', 'type': 'BUSINESS'},
+    ];
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> getOwnerProfiles(
+    AuthSession session,
+  ) async {
+    return [
+      {
+        'id': 7,
+        'name': 'Tante Rentals',
+        'type': 'OWNER',
+        'userAccountId': session.userId,
+      },
     ];
   }
 
@@ -5012,6 +5159,19 @@ class _FakeTanteApi extends TanteApi {
     String token,
   ) async {
     requestedRentalUnitProfiles.add(rentalProfileId);
+    return _rentalUnitsResult();
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> getUnitsByOwnerId(
+    int ownerId,
+    String token,
+  ) async {
+    requestedOwnerUnitProfiles.add(ownerId);
+    return _rentalUnitsResult();
+  }
+
+  List<Map<String, dynamic>> _rentalUnitsResult() {
     if (rentalUnitsFailure != null) {
       throw TanteApiException(rentalUnitsFailure!);
     }

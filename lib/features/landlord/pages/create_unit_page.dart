@@ -14,6 +14,7 @@ class CreateUnitPage extends StatefulWidget {
     this.pickImages,
     this.numberOfFloors = 0,
     this.initialFloorNumber,
+    this.isAgent = false,
   });
 
   final TanteApi api;
@@ -24,6 +25,7 @@ class CreateUnitPage extends StatefulWidget {
   final ImageFilesPicker? pickImages;
   final int numberOfFloors;
   final int? initialFloorNumber;
+  final bool isAgent;
 
   @override
   State<CreateUnitPage> createState() => _CreateUnitPageState();
@@ -68,7 +70,36 @@ class _CreateUnitPageState extends State<CreateUnitPage> {
       _error = null;
     });
     try {
-      final unit = await widget.api.createUnit(
+      final create = widget.isAgent
+          ? ({
+              required int buildingId,
+              required int rentalProfileId,
+              required String token,
+              required String unitNumber,
+              required int numberOfBedrooms,
+              required int numberOfBathrooms,
+              required int numberParkingSpots,
+              required double rentAmount,
+              required String type,
+              int? roomSize,
+              String? sizeUnit,
+              int? floorNumber,
+            }) => widget.api.createAgentUnit(
+              buildingId: buildingId,
+              agentId: rentalProfileId,
+              token: token,
+              unitNumber: unitNumber,
+              numberOfBedrooms: numberOfBedrooms,
+              numberOfBathrooms: numberOfBathrooms,
+              numberParkingSpots: numberParkingSpots,
+              rentAmount: rentAmount,
+              type: type,
+              roomSize: roomSize,
+              sizeUnit: sizeUnit,
+              floorNumber: floorNumber,
+            )
+          : widget.api.createUnit;
+      final unit = await create(
         buildingId: widget.buildingId,
         rentalProfileId: widget.rentalProfileId,
         token: widget.token,
